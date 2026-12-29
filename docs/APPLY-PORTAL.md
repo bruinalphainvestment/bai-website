@@ -37,7 +37,7 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 4. `stage` is internal. Applicants see `releasedStage`, which changes only when an admin releases it. Nothing sent to an applicant's browser may contain `stage`, scores, notes or reviewer names.
 5. Saving and submitting are refused on the server outside the open window. A submitted application can be edited and resubmitted until the close date.
 6. Submitting stores the form as it was (`submittedForm`), so later edits in Sanity never break an old application.
-7. An email is recorded before it is sent and is unique per application and kind, so a retry never sends twice.
+7. An email is recorded before it is sent. A resubmission or a bulk resend never sends one twice; a new release always sends one. An email that may have arrived shows as `unknown`, and only an admin's retry of that one email sends it again.
 8. An officer can't see, score, move, release or export their **own** application. To them it looks like it doesn't exist, though they still have `/status` like any applicant.
 9. A database error is thrown on without the query's values (`lib/portal/db/safe.ts`), because Next prints what nobody catches. Reach the database only through `getDb()`.
 

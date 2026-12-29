@@ -59,7 +59,11 @@ function stubMail(respond: () => Response | Promise<Response>) {
 }
 
 const accepted = () =>
-  Response.json({ success: true, errors: [], result: { permanent_bounces: [] } });
+  Response.json({
+    success: true,
+    errors: [],
+    result: { permanent_bounces: [] },
+  });
 
 async function emailsOf(applicationId: string) {
   return db
@@ -103,7 +107,9 @@ describe('reading', () => {
       answers: { why: 'final', resume: fileId },
       version: 1,
     });
-    expect(await getReadableFile(reviewer, fileId)).toMatchObject({ id: fileId });
+    expect(await getReadableFile(reviewer, fileId)).toMatchObject({
+      id: fileId,
+    });
 
     // Edits after submitting stay private until they are submitted.
     const newer = await uploadFile(applicant, cycle, {
@@ -127,7 +133,10 @@ describe('reading', () => {
     const cycle = makeCycle();
     const ann = await submitted(cycle, 'Ann 100%');
     const bob = await submitted(cycle, 'Bob');
-    for (const [viewer, score] of [[admin, 5], [reviewer, 2]] as const) {
+    for (const [viewer, score] of [
+      [admin, 5],
+      [reviewer, 2],
+    ] as const) {
       const review = { round: 'application', score, notes: '' } as const;
       await saveReview(viewer, { applicationId: bob.id, ...review });
     }
@@ -164,7 +173,11 @@ describe('reading', () => {
   it('refuses scores outside 1 to 5 and unknown stages', async () => {
     const cycle = makeCycle();
     const { id } = await submitted(cycle);
-    const review = { applicationId: id, round: 'application', notes: '' } as const;
+    const review = {
+      applicationId: id,
+      round: 'application',
+      notes: '',
+    } as const;
     expect(await saveReview(admin, { ...review, score: 6 })).toBe(false);
     expect(await setStage(admin, id, 'nope' as 'applied')).toBe(false);
   });
@@ -193,9 +206,13 @@ describe('roles', () => {
     const { id } = await submitted(cycle);
     await setStage(reviewer, id, 'accepted');
     await expect(
-      releaseStages(reviewer, cycle, [{ applicationId: id, stage: 'accepted' }]),
+      releaseStages(reviewer, cycle, [
+        { applicationId: id, stage: 'accepted' },
+      ]),
     ).rejects.toThrow('Not allowed');
-    await expect(retryEmail(reviewer, cycle, id)).rejects.toThrow('Not allowed');
+    await expect(retryEmail(reviewer, cycle, id)).rejects.toThrow(
+      'Not allowed',
+    );
   });
 });
 
@@ -215,7 +232,9 @@ describe('releasing', () => {
     expect(results.flatMap(({ skipped }) => skipped)).toEqual([
       { applicationId: id, reason: 'alreadyReleased' },
     ]);
-    expect((await getMine(applicant, cycle.id))?.releasedStage).toBe('rejected');
+    expect((await getMine(applicant, cycle.id))?.releasedStage).toBe(
+      'rejected',
+    );
 
     expect(mail.sent()).toHaveLength(1);
     expect(mail.sent()[0]).toMatchObject({
@@ -249,7 +268,9 @@ describe('releasing', () => {
         { applicationId: 'nonsense', reason: 'missing' },
       ],
     });
-    expect((await getMine(moved.applicant, cycle.id))?.releasedStage).toBe('applied');
+    expect((await getMine(moved.applicant, cycle.id))?.releasedStage).toBe(
+      'applied',
+    );
   });
 
   it.each([
@@ -257,30 +278,43 @@ describe('releasing', () => {
       'failed',
       () =>
         Response.json(
-          { success: false, errors: [{ code: 10203, message: 'x' }], result: null },
+          {
+            success: false,
+            errors: [{ code: 10203, message: 'x' }],
+            result: null,
+          },
           { status: 403 },
         ),
     ],
     ['unknown', () => new Response('gateway', { status: 502 })],
     ['unknown', () => Promise.reject(new DOMException('slow', 'TimeoutError'))],
-  ] as const)('records %s, still releases, and lets an admin retry', async (status, respond) => {
-    const cycle = makeCycle();
-    const { applicant, id } = await submitted(cycle);
-    await setStage(admin, id, 'coffeeChat');
-    stubMail(respond);
-    const item = { applicationId: id, stage: 'coffeeChat' } as const;
-    expect((await releaseStages(admin, cycle, [item])).released).toEqual([id]);
-    expect((await getMine(applicant, cycle.id))?.releasedStage).toBe('coffeeChat');
-    const email = (await emailsOf(id)).find(({ kind }) => kind !== 'received');
-    expect(email?.status).toBe(status);
-    expect(email?.error).toBeTruthy();
+  ] as const)(
+    'records %s, still releases, and lets an admin retry',
+    async (status, respond) => {
+      const cycle = makeCycle();
+      const { applicant, id } = await submitted(cycle);
+      await setStage(admin, id, 'coffeeChat');
+      stubMail(respond);
+      const item = { applicationId: id, stage: 'coffeeChat' } as const;
+      expect((await releaseStages(admin, cycle, [item])).released).toEqual([
+        id,
+      ]);
+      expect((await getMine(applicant, cycle.id))?.releasedStage).toBe(
+        'coffeeChat',
+      );
+      const email = (await emailsOf(id)).find(
+        ({ kind }) => kind !== 'received',
+      );
+      expect(email?.status).toBe(status);
+      expect(email?.error).toBeTruthy();
 
-    const mail = stubMail(accepted);
-    expect(await retryEmail(admin, makeCycle(), email?.id ?? '')).toBeNull();
-    expect(await retryEmail(admin, cycle, email?.id ?? '')).toBe('sent');
-    expect(await retryEmail(admin, cycle, email?.id ?? '')).toBeNull();
-    expect(mail.sent()).toHaveLength(1);
-  });
+      const mail = stubMail(accepted);
+      expect(await retryEmail(admin, makeCycle(), email?.id ?? '')).toBeNull();
+      expect(await retryEmail(admin, cycle, email?.id ?? '')).toBe('sent');
+      expect(await retryEmail(admin, cycle, email?.id ?? '')).toBeNull();
+      expect(mail.sent()).toHaveLength(1);
+    },
+  );
 
   it('counts a permanent bounce as failed', async () => {
     const cycle = makeCycle();
@@ -335,7 +369,10 @@ describe('undelivered emails', () => {
       ({ updateEmail }) => updateEmail?.status ?? null,
     );
   const refused = () =>
-    Response.json({ success: false, errors: [{ code: 10002 }] }, { status: 500 });
+    Response.json(
+      { success: false, errors: [{ code: 10002 }] },
+      { status: 500 },
+    );
 
   it('show in the list for the released stage only', async () => {
     const cycle = makeCycle();
@@ -344,15 +381,63 @@ describe('undelivered emails', () => {
     await setStage(admin, id, 'coffeeChat');
     expect(await statuses(cycle)).toEqual([null]);
     stubMail(refused);
-    await releaseStages(admin, cycle, [{ applicationId: id, stage: 'coffeeChat' }]);
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'coffeeChat' },
+    ]);
     expect(await statuses(cycle)).toEqual(['failed']);
-    expect((await getApplication(admin, id))?.updateEmail?.status).toBe('failed');
+    expect((await getApplication(admin, id))?.updateEmail?.status).toBe(
+      'failed',
+    );
     await setStage(admin, id, 'finalRound');
     stubMail(accepted);
-    await releaseStages(admin, cycle, [{ applicationId: id, stage: 'finalRound' }]);
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'finalRound' },
+    ]);
     expect(await statuses(cycle)).toEqual(['sent']);
     // The old stage's failure is history: nobody needs that email now.
     expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 0 });
+  });
+
+  it('go out again when a wrong decision is corrected back', async () => {
+    const { cycle, ids } = await release(1, accepted);
+    const id = ids[0] ?? '';
+    const mail = stubMail(accepted);
+    await setStage(admin, id, 'rejected');
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'rejected' },
+    ]);
+    await setStage(admin, id, 'coffeeChat');
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'coffeeChat' },
+    ]);
+    expect(mail.sent()).toHaveLength(2);
+    expect(await statuses(cycle)).toEqual(['sent']);
+  });
+
+  it('read unknown, not sending, once an attempt was cut off', async () => {
+    const { cycle, ids } = await release(1, accepted);
+    await db
+      .update(portalEmail)
+      .set({
+        status: 'sending',
+        attemptedAt: new Date(Date.now() - 3 * 60 * 1000),
+      })
+      .where(
+        and(
+          eq(portalEmail.applicationId, ids[0] ?? ''),
+          eq(portalEmail.kind, 'update:coffeeChat'),
+        ),
+      );
+    expect(await statuses(cycle)).toEqual(['unknown']);
+    const detail = await getApplication(admin, ids[0] ?? '');
+    expect(detail?.emails.find(({ kind }) => kind !== 'received')?.status).toBe(
+      'unknown',
+    );
+    const mail = stubMail(accepted);
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 0 });
+    expect(mail.sent()).toEqual([]);
+    const emailId = detail?.updateEmail?.id ?? '';
+    expect(await retryEmail(admin, cycle, emailId)).toBe('sent');
   });
 
   it('go out once each when two admins press resend together', async () => {
@@ -367,7 +452,9 @@ describe('undelivered emails', () => {
     expect(recipients).toHaveLength(ids.length);
     expect(new Set(recipients).size).toBe(ids.length);
     expect(new Set(await statuses(cycle))).toEqual(new Set(['sent']));
-    await expect(resendUndelivered(reviewer, cycle)).rejects.toThrow('Not allowed');
+    await expect(resendUndelivered(reviewer, cycle)).rejects.toThrow(
+      'Not allowed',
+    );
   });
 
   it('are picked up by status: never unknown, sent or still sending', async () => {
@@ -377,7 +464,7 @@ describe('undelivered emails', () => {
       ['queued', null, true],
       ['failed', old, true],
       ['skipped', old, true],
-      ['sending', old, true],
+      ['sending', old, false],
       ['sending', new Date(), false],
       ['unknown', old, false],
       ['sent', old, false],
@@ -397,8 +484,13 @@ describe('undelivered emails', () => {
       if (isResent) expected.push(row?.to);
     }
     const mail = stubMail(accepted);
-    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 4 });
-    expect(mail.sent().map(({ to }) => to).sort()).toEqual(expected.sort());
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 3 });
+    expect(
+      mail
+        .sent()
+        .map(({ to }) => to)
+        .sort(),
+    ).toEqual(expected.sort());
   });
 
   it('wait and go on when the mail service throttles', async () => {
@@ -413,7 +505,8 @@ describe('undelivered emails', () => {
   it('stay visibly queued when there is no time to wait', async () => {
     const { cycle, mail } = await release(
       8,
-      () => new Response(null, { status: 429, headers: { 'Retry-After': '3600' } }),
+      () =>
+        new Response(null, { status: 429, headers: { 'Retry-After': '3600' } }),
     );
     expect(await statuses(cycle)).toEqual(Array(8).fill('queued'));
     expect(mail.sent().length).toBeLessThanOrEqual(5);
@@ -477,22 +570,31 @@ describe('an officer who also applied', () => {
     // Another admin moves and releases it; the email fails.
     await setStage(admin, id, 'accepted');
     stubMail(() => new Response(null, { status: 400 }));
-    await releaseStages(admin, cycle, [{ applicationId: id, stage: 'accepted' }]);
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'accepted' },
+    ]);
     await setStage(admin, id, 'rejected');
     const email = (await emailsOf(id)).find(({ kind }) => kind !== 'received');
     expect(email?.status).toBe('failed');
     const before = await getApplication(admin, id);
     const mail = stubMail(accepted);
 
-    expect((await listApplications(own, cycle.id)).map((item) => item.id)).toEqual([
-      other.id,
-    ]);
+    expect(
+      (await listApplications(own, cycle.id)).map((item) => item.id),
+    ).toEqual([other.id]);
     expect(await getApplication(own, id)).toBeNull();
-    const review = { applicationId: id, round: 'finalRound', score: 5, notes: 'me' } as const;
+    const review = {
+      applicationId: id,
+      round: 'finalRound',
+      score: 5,
+      notes: 'me',
+    } as const;
     expect(await saveReview(own, review)).toBe(false);
     expect(await setStage(own, id, 'accepted')).toBe(false);
     expect(
-      await releaseStages(own, cycle, [{ applicationId: id, stage: 'rejected' }]),
+      await releaseStages(own, cycle, [
+        { applicationId: id, stage: 'rejected' },
+      ]),
     ).toEqual({
       released: [],
       skipped: [{ applicationId: id, reason: 'missing' }],
@@ -508,7 +610,9 @@ describe('an officer who also applied', () => {
     expect((await getMine(own, cycle.id))?.releasedStage).toBe('accepted');
     // It stays theirs as an applicant, and other officers can read it.
     expect(await getReadableFile(own, fileId)).toMatchObject({ id: fileId });
-    expect(await getReadableFile(reviewer, fileId)).toMatchObject({ id: fileId });
+    expect(await getReadableFile(reviewer, fileId)).toMatchObject({
+      id: fileId,
+    });
   });
 });
 

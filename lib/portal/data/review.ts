@@ -5,6 +5,7 @@ import {
   asc,
   count,
   desc,
+  getTableColumns,
   eq,
   ilike,
   inArray,
@@ -29,6 +30,7 @@ import {
   deliverInBackground,
   isUndelivered,
   queueEmails,
+  shownStatus,
   retryDelivery,
 } from '../email';
 import {
@@ -171,7 +173,7 @@ async function selectItems(
       submittedAt: portalApplication.submittedAt,
       stage: portalApplication.stage,
       releasedStage: portalApplication.releasedStage,
-      updateEmail: { id: portalEmail.id, status: portalEmail.status },
+      updateEmail: { id: portalEmail.id, status: shownStatus() },
     })
     .from(portalApplication)
     .leftJoin(portalEmail, isAboutReleasedStage)
@@ -278,7 +280,7 @@ export async function getApplication(
       .where(eq(portalReview.applicationId, id))
       .orderBy(asc(portalReview.createdAt)),
     db
-      .select()
+      .select({ ...getTableColumns(portalEmail), status: shownStatus() })
       .from(portalEmail)
       .where(eq(portalEmail.applicationId, id))
       .orderBy(asc(portalEmail.createdAt)),
@@ -522,6 +524,7 @@ export async function releaseStages(
           kind: `update:${row.stage}` as const,
           to: row.email,
         })),
+        { sendAgain: true },
       )),
     );
   });
@@ -532,8 +535,8 @@ export async function releaseStages(
 
 /**
  * Sends every email about a currently released stage that didn't go out: never
- * attempted, failed, skipped, or cut off mid-send over two minutes ago. An
- * `unknown` one may have arrived, so it is left for retryEmail. Two admins at
+ * attempted, failed or skipped. An `unknown` one, or one cut off mid-send, may
+ * have arrived, so it is left for retryEmail. Two admins at
  * once are safe: whoever claims a row first sends it, and the other finds it taken.
  */
 export async function resendUndelivered(

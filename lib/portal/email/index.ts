@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, inArray, lt, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import { after } from 'next/server';
 
 import { getDb, type Tx } from '../db';
@@ -28,6 +28,7 @@ const FIRST_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 15_000;
 /** Far past any batch, so an attempt this old was cut off mid-send. */
 const STALE_ATTEMPT_MS = 2 * 60 * 1000;
+const OUTCOME_TRIES = 3;
 
 /** Known not to have gone out. Everything else needs an admin to decide. */
 const SAFE_TO_SEND: EmailStatus[] = ['queued', 'failed'];
@@ -37,14 +38,29 @@ export type NewEmail = { applicationId: string; kind: EmailKind; to: string };
 
 /**
  * Records emails inside the caller's transaction, before anything is sent. One
- * row exists per application and kind, so asking twice gives the same ids.
+ * row exists per application and kind, so asking twice gives the same ids and
+ * sends once. `sendAgain` is for a new occasion of the same kind: someone
+ * released to a stage they had before must hear about it.
  */
 export async function queueEmails(
   tx: Tx,
   emails: NewEmail[],
+  { sendAgain = false }: { sendAgain?: boolean } = {},
 ): Promise<string[]> {
   if (emails.length === 0) return [];
-  await tx.insert(portalEmail).values(emails).onConflictDoNothing();
+  const insert = tx.insert(portalEmail).values(emails);
+  await (sendAgain
+    ? insert.onConflictDoUpdate({
+        target: [portalEmail.applicationId, portalEmail.kind],
+        set: {
+          to: sql`excluded."to"`,
+          status: 'queued',
+          error: null,
+          attemptedAt: null,
+          sentAt: null,
+        },
+      })
+    : insert.onConflictDoNothing());
   const rows = await tx
     .select({
       id: portalEmail.id,
@@ -74,12 +90,14 @@ function isStuck(): SQL | undefined {
   );
 }
 
-/** What resendUndelivered may put back in the queue. Never `unknown` or `sent`. */
+/** What resendUndelivered may put back in the queue: only what never went out. */
 export function isUndelivered(): SQL | undefined {
-  return or(
-    inArray(portalEmail.status, [...SAFE_TO_SEND, 'skipped']),
-    isStuck(),
-  );
+  return inArray(portalEmail.status, [...SAFE_TO_SEND, 'skipped']);
+}
+
+/** The status for officers. A cut-off attempt may have arrived: `unknown`. */
+export function shownStatus(): SQL<EmailStatus> {
+  return sql<EmailStatus>`case when ${isStuck()} then 'unknown' else ${portalEmail.status} end`;
 }
 
 type Delivery = {
@@ -113,6 +131,19 @@ async function attempt(
   );
 }
 
+/** Tries again after a dropped connection, so a sent email isn't left `sending`. */
+async function insist(work: () => Promise<unknown>): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    try {
+      await work();
+      return;
+    } catch (error) {
+      if (tries === OUTCOME_TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250 * tries));
+    }
+  }
+}
+
 /** Claims one row, sends it and records the outcome. */
 async function deliver(
   id: string,
@@ -140,21 +171,23 @@ async function deliver(
   const result = await attempt(email, cycle);
   const isThrottled = result.status === 'throttled';
   const status: EmailStatus = isThrottled ? 'queued' : result.status;
-  await db
-    .update(portalEmail)
-    .set({
-      status,
-      error: isThrottled
-        ? 'throttled'
-        : 'error' in result
-          ? result.error
-          : null,
-      sentAt: status === 'sent' ? new Date() : null,
-    })
-    // Not if a later attempt has taken the row over from this one.
-    .where(
-      and(eq(portalEmail.id, id), eq(portalEmail.attemptedAt, attemptedAt)),
-    );
+  await insist(() =>
+    db
+      .update(portalEmail)
+      .set({
+        status,
+        error: isThrottled
+          ? 'throttled'
+          : 'error' in result
+            ? result.error
+            : null,
+        sentAt: status === 'sent' ? new Date() : null,
+      })
+      // Not if a later attempt has taken the row over from this one.
+      .where(
+        and(eq(portalEmail.id, id), eq(portalEmail.attemptedAt, attemptedAt)),
+      ),
+  );
   return isThrottled
     ? { status, retryAfterMs: result.retryAfterMs }
     : { status };
