@@ -72,14 +72,17 @@ describe('any form', () => {
     expect(errors).toEqual({});
   });
 
-  it.each([null, undefined, 'text', 3, []])('accepts %j as no answers', (raw) => {
-    expect(validateAnswers(form(make({ required: true })), raw, 'draft')).toEqual(
-      { answers: {}, errors: {} },
-    );
-    expect(
-      validateAnswers(form(make({ required: true })), raw, 'submit').errors,
-    ).toHaveProperty('q');
-  });
+  it.each([null, undefined, 'text', 3, []])(
+    'accepts %j as no answers',
+    (raw) => {
+      expect(
+        validateAnswers(form(make({ required: true })), raw, 'draft'),
+      ).toEqual({ answers: {}, errors: {} });
+      expect(
+        validateAnswers(form(make({ required: true })), raw, 'submit').errors,
+      ).toHaveProperty('q');
+    },
+  );
 
   it.each<[Question['type'], unknown]>([
     ['shortText', 5],
@@ -177,13 +180,16 @@ describe('email', () => {
   it.each(['joe@g.ucla.edu', ' joe.bruin+bai@ucla.edu '])('accepts %j', (v) => {
     expect(check({ type: 'email' }, v)).toEqual({ value: v.trim() });
   });
-  it.each(['joe', 'joe@ucla', 'a b@ucla.edu', 'joe@@ucla.edu', 'joe@ucla..edu'])(
-    'refuses %j',
-    (v) => {
-      expect(check({ type: 'email' }, v).error).toMatch(/full email/);
-      expect(check({ type: 'email' }, v, 'draft').error).toBeUndefined();
-    },
-  );
+  it.each([
+    'joe',
+    'joe@ucla',
+    'a b@ucla.edu',
+    'joe@@ucla.edu',
+    'joe@ucla..edu',
+  ])('refuses %j', (v) => {
+    expect(check({ type: 'email' }, v).error).toMatch(/full email/);
+    expect(check({ type: 'email' }, v, 'draft').error).toBeUndefined();
+  });
 });
 
 describe('phone', () => {
@@ -204,9 +210,12 @@ describe('phone', () => {
 describe('url', () => {
   it.each([
     ['linkedin.com/in/x', 'https://linkedin.com/in/x'],
-    [' https://www.linkedin.com/in/x?a=b ', 'https://www.linkedin.com/in/x?a=b'],
+    [
+      ' https://www.linkedin.com/in/x?a=b ',
+      'https://www.linkedin.com/in/x?a=b',
+    ],
     ['//linkedin.com/in/x', 'https://linkedin.com/in/x'],
-    ['http://example.com/a','http://example.com/a'],
+    ['http://example.com/a', 'http://example.com/a'],
     ['example.com:8080/a', 'https://example.com:8080/a'],
   ])('turns %j into %j', (input, output) => {
     expect(check({ type: 'url' }, input)).toEqual({ value: output });
@@ -234,9 +243,12 @@ describe('number', () => {
   it.each(['3.8', '-2', '0', '.5'])('accepts %j', (v) => {
     expect(check({ type: 'number' }, v)).toEqual({ value: v });
   });
-  it.each(['1e5', 'NaN', '3,8', 'Infinity', '0x10', '3.8.1'])('refuses %j', (v) => {
-    expect(check({ type: 'number' }, v).error).toMatch(/number/);
-  });
+  it.each(['1e5', 'NaN', '3,8', 'Infinity', '0x10', '3.8.1'])(
+    'refuses %j',
+    (v) => {
+      expect(check({ type: 'number' }, v).error).toMatch(/number/);
+    },
+  );
 });
 
 describe.each(['singleChoice', 'dropdown'] as const)('%s', (type) => {
@@ -320,7 +332,12 @@ describe('ranking', () => {
     expect(check(overrides, ['C', 'A', 'B'])).toEqual({
       value: ['C', 'A', 'B'],
     });
-    for (const bad of [['A', 'B'], ['A', 'B', 'B'], ['A', 'B', 'C', 'C'], ['A', 'B', 'Z']]) {
+    for (const bad of [
+      ['A', 'B'],
+      ['A', 'B', 'B'],
+      ['A', 'B', 'C', 'C'],
+      ['A', 'B', 'Z'],
+    ]) {
       expect(check(overrides, bad).error).toBe('Rank all 3 choices.');
     }
     expect(check(overrides, []).error).toBe('Rank every choice.');
@@ -332,7 +349,9 @@ describe('ranking', () => {
   });
 
   it('keeps a partial draft', () => {
-    expect(check(overrides, ['B', 'Z', 'B'], 'draft')).toEqual({ value: ['B'] });
+    expect(check(overrides, ['B', 'Z', 'B'], 'draft')).toEqual({
+      value: ['B'],
+    });
   });
 });
 
@@ -375,4 +394,35 @@ describe('file and confirm', () => {
     );
     expect(check({ type: 'confirm' }, false)).toEqual({ value: false });
   });
+});
+
+describe('pasted characters nobody can see', () => {
+  it.each([
+    ['phone', '\u202a310\u2011555\u20110123\u202c', '310-555-0123'],
+    ['number', '\u22123.8', '-3.8'],
+    ['email', '\u200bjoe@g.ucla.edu', 'joe@g.ucla.edu'],
+    [
+      'url',
+      '\u200bhttps://linkedin.com/in/x\u200b',
+      'https://linkedin.com/in/x',
+    ],
+  ] as const)('are removed from a %s', (type, pasted, clean) => {
+    expect(check({ type }, pasted)).toEqual({ value: clean, error: undefined });
+  });
+});
+
+describe('a choice that was removed after it was saved', () => {
+  it.each([
+    ['multiChoice', ['A', 'Z'], ['A']],
+    ['ranking', ['A', 'Z', 'B'], ['A', 'B']],
+  ] as const)(
+    'goes away for %s when the form starts from the draft',
+    (type, saved, clean) => {
+      const question = { type, options: ['A', 'B'], required: true };
+      expect(check(question, saved).error).toBeTruthy();
+      const draft = check(question, saved, 'draft').value;
+      expect(draft).toEqual(clean);
+      expect(check(question, draft).error).toBeUndefined();
+    },
+  );
 });

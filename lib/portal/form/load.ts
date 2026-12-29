@@ -18,8 +18,10 @@ export type { Landing } from './defaults';
 /**
  * The site's `sanityFetch` caches until a webhook or live event arrives, and
  * takes no `revalidate` of its own. Dates decide who may submit, so these reads
- * use the client directly: the webhook refreshes them at once, and they go
- * stale after a minute even if it never fires. Published content only.
+ * use the client directly: the webhook refreshes them at once, and without
+ * it, the first page view after a minute still gets the old copy and refreshes
+ * it for the next. Anything that acts on the dates reads `fresh`. Published
+ * content only.
  */
 const portalClient = client.withConfig({
   useCdn: false,
@@ -52,14 +54,17 @@ export async function loadPortal(): Promise<{
 }
 
 /** One published cycle, current or past. Null when it does not exist; throws like `loadPortal`. */
-export async function loadCycle(id: string): Promise<Cycle | null> {
+export async function loadCycle(
+  id: string,
+  { fresh = false }: { fresh?: boolean } = {},
+): Promise<Cycle | null> {
   const fixture = await loadFixture();
   if (fixture) return fixture.cycle?.id === id ? fixture.cycle : null;
 
   const cycle = await portalClient.fetch(
     applicationCycleQuery,
     { id },
-    FETCH_OPTIONS,
+    fresh ? { cache: 'no-store' } : FETCH_OPTIONS,
   );
   return normalizeCycle(stegaClean(cycle));
 }

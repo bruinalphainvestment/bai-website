@@ -38,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (file.size > MAX_UPLOAD_BYTES) return jsonError(413, TOO_LARGE);
 
-  const cycle = await loadCycle(cycleId);
+  const cycle = await loadCycle(cycleId, { fresh: true });
   if (!cycle) return jsonError(404, 'Not found.');
 
   const result = await uploadFile(viewer, cycle, {

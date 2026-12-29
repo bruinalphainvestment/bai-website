@@ -58,4 +58,14 @@ describe('loadCycle', () => {
       },
     );
   });
+
+  it('skips the cache when asked to', async () => {
+    fetch.mockResolvedValue(null);
+    await loadCycle('c', { fresh: true });
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      { id: 'c' },
+      { cache: 'no-store' },
+    );
+  });
 });

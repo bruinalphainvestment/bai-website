@@ -64,9 +64,9 @@ describe('Studio validation', () => {
       maxWords: 2,
       scale: { min: 5, max: 1 },
     };
-    expect(await problems(withQuestion({ type: 'file', ...leftovers }))).toEqual(
-      [],
-    );
+    expect(
+      await problems(withQuestion({ type: 'file', ...leftovers })),
+    ).toEqual([]);
   });
 
   it.each([
@@ -84,6 +84,7 @@ describe('Studio validation', () => {
     ],
     [{ type: 'longText', minWords: 5, maxWords: 2 }, /at least the fewest/],
     [{ type: 'shortText', minWords: 1.5 }, /whole number/],
+    [{ type: 'longText', minWords: 10_000 }, /2000 words at most/],
     [{ type: 'scale' }, /lowest and highest/],
     [{ type: 'scale', scale: { min: 1, max: 4.5 } }, /whole numbers/],
     [{ type: 'scale', scale: { min: 3, max: 3 } }, /above the lowest/],

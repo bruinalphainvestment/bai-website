@@ -13,7 +13,10 @@ const STAGE_FIELDS: Record<Stage, { title: string; description: string }> = {
     title: 'Applied',
     description: 'Shown from the moment someone submits.',
   },
-  coffeeChat: { title: 'Coffee Chat', description: 'Invited to a coffee chat.' },
+  coffeeChat: {
+    title: 'Coffee Chat',
+    description: 'Invited to a coffee chat.',
+  },
   finalRound: {
     title: 'Interview (final round)',
     description: 'Invited to interview.',
@@ -30,11 +33,11 @@ const STAGE_FIELDS: Record<Stage, { title: string; description: string }> = {
 const PACIFIC_TIME = {
   displayTimeZone: 'America/Los_Angeles',
   allowTimeZoneSwitch: false,
-  timeStep: 15,
+  // No timeStep: it also rounds typed times down, so 11:59 PM becomes 11:45.
 };
 
 const PLACEHOLDER_HELP =
-  'You can use {{name}} for the applicant\'s name and {{cycle}} for the title of this cycle.';
+  "You can use {{name}} for the applicant's name and {{cycle}} for the title of this cycle.";
 
 function stageField(name: Stage) {
   const { label, heading, body } = DEFAULT_STAGES[name];

@@ -75,7 +75,9 @@ function isEmail(text: string): boolean {
   return (
     text.length <= 254 &&
     !text.includes('..') &&
-    /^[^\s@<>()[\]\\,;:"]+@([a-z\d]([a-z\d-]*[a-z\d])?\.)+[a-z]{2,}$/i.test(text)
+    /^[^\s@<>()[\]\\,;:"]+@([a-z\d]([a-z\d-]*[a-z\d])?\.)+[a-z]{2,}$/i.test(
+      text,
+    )
   );
 }
 
@@ -94,6 +96,26 @@ function wordLimitError(question: Question, text: string): string | undefined {
     return `Cut this to ${words(maxWords)} or fewer. You have ${count}.`;
   }
   return undefined;
+}
+
+/**
+ * Pasted text can carry invisible characters and typographic dashes that look
+ * right and fail the format rules.
+ */
+function plainText(type: Question['type'], text: string): string {
+  switch (type) {
+    case 'phone':
+    case 'number':
+      return text
+        .replace(/\p{Cf}/gu, '')
+        .replace(/[\p{Pd}\u2212]/gu, '-')
+        .trim();
+    case 'email':
+    case 'url':
+      return text.replace(/\p{Cf}/gu, '').trim();
+    default:
+      return text;
+  }
 }
 
 /** The format rules for a text answer that is not blank. */
@@ -138,8 +160,10 @@ function checkText(
 ): Checked {
   const capped = capText(input);
   if (mode === 'draft' || capped.capError) return capped;
-  const text= capped.value.trim();
-  return isBlank(text) ? {} : checkFormat(question, text);
+  const text = capped.value.trim();
+  return isBlank(text)
+    ? {}
+    : checkFormat(question, plainText(question.type, text));
 }
 
 function isOther(question: Question, choice: string): boolean {
@@ -161,7 +185,7 @@ function checkChoice(
 
   const capped = capText(choice);
   if (mode === 'draft' || capped.capError) return capped;
-  const typed= capped.value.slice(OTHER_PREFIX.trimEnd().length).trim();
+  const typed = capped.value.slice(OTHER_PREFIX.trimEnd().length).trim();
   if (isBlank(typed)) {
     return { value: OTHER_PREFIX, error: 'Fill in your answer for "Other".' };
   }
@@ -274,6 +298,9 @@ function isEmptyAnswer(value: AnswerValue | undefined): boolean {
  *   as typed, including empty ones, so clearing a field saves.
  * - `submit` enforces every rule, trims text and leaves empty answers out.
  *   Store its answers only when there are no errors.
+ *
+ * A form must start from the `draft` answers, not the stored ones: `submit`
+ * refuses a choice that was removed since, and the page has no way to untick it.
  */
 export function validateAnswers(
   sections: FormSection[],
@@ -294,7 +321,10 @@ export function validateAnswers(
     const { value } = checked;
     const empty = isEmptyAnswer(value);
 
-    if (value !== undefined && (mode === 'draft' || !empty || value === false)) {
+    if (
+      value !== undefined &&
+      (mode === 'draft' || !empty || value === false)
+    ) {
       clean[key] = value;
     }
 

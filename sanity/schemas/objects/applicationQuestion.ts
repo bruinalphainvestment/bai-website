@@ -27,6 +27,9 @@ const TYPE_TITLES: Record<QuestionType, string> = {
 
 const MAX_SCALE_POINTS = 11;
 
+/** Well inside the length an answer is cut at, so the minimum can be met. */
+const MAX_MIN_WORDS = 2_000;
+
 type QuestionParent = {
   type?: QuestionType;
   options?: string[];
@@ -115,7 +118,8 @@ export const applicationQuestion = defineType({
           if (!isType(parent, TYPES_WITH_OPTIONS)) return true;
           const options = (value ?? []).map((option) => option?.trim() ?? '');
           if (options.length < 2) return 'Add at least two choices.';
-          if (options.includes('')) return 'Fill in or remove the empty choice.';
+          if (options.includes(''))
+            return 'Fill in or remove the empty choice.';
           if (new Set(options).size !== options.length) {
             return 'Two choices are the same. Change or remove one.';
           }
@@ -149,7 +153,8 @@ export const applicationQuestion = defineType({
           if (!isType(parent, ['multiChoice']) || value === undefined) {
             return true;
           }
-          if (!isWholeNumberFrom1(value)) return 'Use a whole number, 1 or more.';
+          if (!isWholeNumberFrom1(value))
+            return 'Use a whole number, 1 or more.';
           const { options = [], allowOther } = parent as QuestionParent;
           return value <= options.length + (allowOther ? 1 : 0)
             ? true
@@ -167,7 +172,11 @@ export const applicationQuestion = defineType({
           if (!isType(parent, TYPES_WITH_WORD_LIMITS) || value === undefined) {
             return true;
           }
-          return isWholeNumberFrom1(value) || 'Use a whole number, 1 or more.';
+          if (!isWholeNumberFrom1(value))
+            return 'Use a whole number, 1 or more.';
+          return value <= MAX_MIN_WORDS
+            ? true
+            : `Ask for ${MAX_MIN_WORDS} words at most.`;
         }),
     }),
     defineField({
@@ -181,7 +190,8 @@ export const applicationQuestion = defineType({
           if (!isType(parent, TYPES_WITH_WORD_LIMITS) || value === undefined) {
             return true;
           }
-          if (!isWholeNumberFrom1(value)) return 'Use a whole number, 1 or more.';
+          if (!isWholeNumberFrom1(value))
+            return 'Use a whole number, 1 or more.';
           const { minWords } = parent as QuestionParent;
           return minWords === undefined || minWords <= value
             ? true
