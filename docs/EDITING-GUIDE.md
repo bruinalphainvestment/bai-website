@@ -114,6 +114,36 @@ You can also see a side-by-side diff to compare versions.
 
 ---
 
+## Applications: running a recruitment cycle
+
+Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainvestment.com). You edit the form in the Studio, under **Applications** in the sidebar. You read and score applications on the portal itself, at [apply.bruinalphainvestment.com/review](https://apply.bruinalphainvestment.com/review), never in the Studio.
+
+> **The Studio's content is public.** Never put an applicant's name, a score, or a private Slack or group link in it, not even in the "Accepted" message.
+
+**To start a new cycle:**
+
+1. Click **Applications → All Cycles** and open the last cycle.
+2. Open the menu next to **Publish** and click **Duplicate**. The copy keeps every question and message.
+3. Change the **Title** (such as "Fall 2027"), then set **Opens** and **Closes**. Times are Pacific. With no opening time, the form stays closed.
+4. Check the **Questions**, **Status Messages** and **Emails** tabs, then **Publish**.
+5. Click **Applications → Portal Page**, choose the new cycle under **Current Cycle**, and **Publish**. Until you do this, the site still shows the old cycle.
+
+**To change a question:** open the cycle, go to **Questions**, and edit it. Add, remove or drag questions to reorder them. Do this before applications open if you can:
+
+- Fixing a typo is always safe.
+- Deleting a question also removes it from drafts. Applications already submitted keep their answers and the questions as they were.
+- Renaming or deleting a choice makes anyone who had picked it choose again.
+
+**To extend the deadline:** change **Closes** and publish. The site follows within a minute.
+
+**To review and send decisions:**
+
+1. An admin adds each officer at **Review → Officers**, using the exact Google account they sign in with.
+2. Officers read applications, give a score from 1 to 5, and write notes.
+3. Moving someone to another stage is private. Applicants see nothing until an admin **releases** it, which updates their status page and emails them that there is news. A release cannot be undone.
+
+---
+
 ## 7. Who do I ask for help?
 
 | Question                                                                              | Who to ask                                                                                    |

@@ -16,17 +16,18 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 
 `middleware.ts` looks at the host. On `apply.*` every page path `/x` is rewritten to `/apply/x`, so links inside the portal are written without the prefix (`/form`, never `/apply/form`). On any other host `/apply/*` redirects to the portal. Locally use `http://apply.localhost:3000`.
 
-| Path                 | Who       | What                                             |
-| :------------------- | :-------- | :----------------------------------------------- |
-| `/`                  | anyone    | Landing: dates, steps, sign in or continue       |
-| `/form`              | signed in | The application, autosaved                       |
-| `/status`            | signed in | Stage and decision, as released                  |
-| `/review`            | officers  | Applicant list, filters, CSV                     |
-| `/review/[id]`       | officers  | Answers, resume, scores, notes, stage            |
-| `/review/officers`   | admins    | Who may review                                   |
-| `/api/auth/*`        |           | Sign-in (better-auth, Google)                    |
-| `/api/portal/files`  | signed in | Upload; `/api/portal/files/[id]` serves one file |
-| `/api/portal/export` | officers  | CSV                                              |
+| Path                 | Who       | What                                                           |
+| :------------------- | :-------- | :------------------------------------------------------------- |
+| `/`                  | anyone    | Landing: dates, steps, sign in or continue                     |
+| `/form`              | signed in | The application, autosaved                                     |
+| `/status`            | signed in | Stage and decision, as released                                |
+| `/privacy`           | anyone    | What is collected and who sees it (Google sign-in requires it) |
+| `/review`            | officers  | Applicant list, filters, CSV                                   |
+| `/review/[id]`       | officers  | Answers, resume, scores, notes, stage                          |
+| `/review/officers`   | admins    | Who may review                                                 |
+| `/api/auth/*`        |           | Sign-in (better-auth, Google)                                  |
+| `/api/portal/files`  | signed in | Upload; `/api/portal/files/[id]` serves one file               |
+| `/api/portal/export` | officers  | CSV                                                            |
 
 ## Rules the code keeps
 
@@ -37,3 +38,10 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 5. Saving and submitting are refused on the server outside the open window. A submitted application can be edited and resubmitted until the close date.
 6. Submitting stores the form as it was (`submittedForm`), so later edits in Sanity never break an old application.
 7. An email is recorded before it is sent and is unique per application and kind, so a retry never sends twice.
+
+## Working on it
+
+- `bun run dev:portal` runs it at `http://apply.localhost:3000` with a database in `.portal-dev/`, sign-in by email and password, and a sample cycle. `PORTAL_FIXTURE=upcoming|open|closed` picks its state. None of these switches work on Vercel.
+- `bun run test` runs the unit tests against an in-memory Postgres. `bunx playwright test -c playwright.portal.config.ts` runs the browser tests.
+- After changing `lib/portal/db/schema.ts`: `bunx drizzle-kit generate`, commit the new file in `drizzle/`, then run `bun run portal:migrate` with the production `DATABASE_URL_UNPOOLED` before deploying.
+- Reads that decide something from the cycle's dates use `loadCycle(id, { fresh: true })`; page views may use the cached copy.
