@@ -129,10 +129,25 @@ describe('uploading', () => {
     ['HTML called PDF', { bytes: Buffer.from('<script>1</script>') }, 415],
     ['a PDF called docx', { name: 'resume.docx' }, 415],
     ['a PDF called html', { name: 'resume.pdf.html' }, 415],
-    ['a zip called docx', { name: 'a.docx', bytes: Buffer.from('PK\x03\x04') }, 415],
-    ['a docx with macros', { name: 'a.docx', bytes: Buffer.concat([DOCX, Buffer.from('vbaProject.bin')]) }, 415],
+    [
+      'a zip called docx',
+      { name: 'a.docx', bytes: Buffer.from('PK\x03\x04') },
+      415,
+    ],
+    [
+      'a docx with macros',
+      {
+        name: 'a.docx',
+        bytes: Buffer.concat([DOCX, Buffer.from('vbaProject.bin')]),
+      },
+      415,
+    ],
     ['an empty file', { bytes: Buffer.alloc(0) }, 415],
-    ['a file over the limit', { bytes: Buffer.concat([PDF, Buffer.alloc(MAX_UPLOAD_BYTES)]) }, 413],
+    [
+      'a file over the limit',
+      { bytes: Buffer.concat([PDF, Buffer.alloc(MAX_UPLOAD_BYTES)]) },
+      413,
+    ],
     ['a question without files', { questionKey: 'why' }, 400],
     ['an unknown question', { questionKey: 'nope' }, 400],
     ['an unknown cycle', { cycleId: 'nope' }, 404],
@@ -255,7 +270,9 @@ describe('reading a file', () => {
     const response = await read(id, cookie);
     expect(Buffer.from(await response.arrayBuffer()).equals(PDF)).toBe(true);
     const disposition = response.headers.get('content-disposition') ?? '';
-    expect(disposition).toMatch(/^inline; filename="[^"\r\n/]*\.pdf"; filename\*=UTF-8''/);
+    expect(disposition).toMatch(
+      /^inline; filename="[^"\r\n/]*\.pdf"; filename\*=UTF-8''/,
+    );
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   });
@@ -263,10 +280,17 @@ describe('reading a file', () => {
   it('serves a Word file only as a sandboxed download', async () => {
     const { id: cycleId } = newCycle();
     const { cookie } = await signUp();
-    const id = await uploadedId({ cycleId, cookie, name: 'a.DOCX', bytes: DOCX });
+    const id = await uploadedId({
+      cycleId,
+      cookie,
+      name: 'a.DOCX',
+      bytes: DOCX,
+    });
     const response = await read(id, cookie);
     expect(response.headers.get('content-disposition')).toMatch(/^attachment/);
-    expect(response.headers.get('content-security-policy')).toContain('sandbox');
+    expect(response.headers.get('content-security-policy')).toContain(
+      'sandbox',
+    );
   });
 
   it('is a 404 for other applicants, and for officers until it is submitted', async () => {

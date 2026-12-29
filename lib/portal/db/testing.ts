@@ -88,11 +88,15 @@ export function makeCycle(overrides: Partial<Cycle> = {}): Cycle {
     intro: null,
     sections: SECTIONS,
     confirmation: { heading: 'Done', body: 'Thanks' },
-    stages: Object.fromEntries(
-      STAGES.map((stage) => [stage, copy]),
-    ) as Record<Stage, StageCopy>,
+    stages: Object.fromEntries(STAGES.map((stage) => [stage, copy])) as Record<
+      Stage,
+      StageCopy
+    >,
     emails: {
-      received: { subject: 'Got it, {{name}}', body: 'Hi {{name}}\n\n{{cycle}}' },
+      received: {
+        subject: 'Got it, {{name}}',
+        body: 'Hi {{name}}\n\n{{cycle}}',
+      },
       update: { subject: 'Update on {{cycle}}', body: 'Hi {{name}}, sign in.' },
     },
     ...overrides,
@@ -102,6 +106,14 @@ export function makeCycle(overrides: Partial<Cycle> = {}): Cycle {
 /** The same cycle after its close date. */
 export function closed(cycle: Cycle): Cycle {
   return { ...cycle, closesAt: fromNow(-1000) };
+}
+
+const PAGE = randomUUID();
+let edits = 0;
+
+/** A review as one open page would save it: each is newer than the one before. */
+export function fromOnePage<T extends object>(review: T) {
+  return { ...review, basedOn: null, edit: { page: PAGE, number: ++edits } };
 }
 
 const stored = new Map<string, Buffer>();
@@ -126,7 +138,7 @@ export function storedPathnames(): string[] {
   return [...stored.keys()];
 }
 
-export const PDF =Buffer.from('%PDF-1.7\nhello\n%%EOF\n');
+export const PDF = Buffer.from('%PDF-1.7\nhello\n%%EOF\n');
 
 /** The parts of a .docx that are checked: the zip header and its entry names. */
 export const DOCX = Buffer.from(

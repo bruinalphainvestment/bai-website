@@ -1,7 +1,15 @@
 import { inspect } from 'node:util';
 
 import { eq, sql } from 'drizzle-orm';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { viewerFromHeaders } from './access';
 import { createAuth, getAuth, handleAuthRequest } from './auth';
@@ -29,7 +37,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function post(path: string, body: object, headers: Record<string, string> = {}) {
+function post(
+  path: string,
+  body: object,
+  headers: Record<string, string> = {},
+) {
   return new Request(`${ORIGIN}/api/auth${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...headers },
@@ -83,7 +95,9 @@ describe('the test sign-in', () => {
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     const auth = createAuth(db);
     for (const path of ['/sign-up/email', '/sign-in/email']) {
-      const response = await auth.handler(post(path, person('off@example.com')));
+      const response = await auth.handler(
+        post(path, person('off@example.com')),
+      );
       expect(response.status).toBe(404);
       expect(response.headers.getSetCookie()).toEqual([]);
     }
@@ -185,18 +199,21 @@ describe('Google', () => {
     });
   });
 
-  it.each([false, undefined])('refuses email_verified: %s', async (verified) => {
-    const { finished } = await signIn({
-      sub: `google-${verified}`,
-      email: 'unverified@example.com',
-      email_verified: verified,
-      name: 'Nobody',
-    });
-    expect(finished.headers.get('location')).toContain('email_not_verified');
-    expect(cookies(finished)).not.toContain('session_token=');
-    const emails = (await db.select().from(user)).map(({ email }) => email);
-    expect(emails).not.toContain('unverified@example.com');
-  });
+  it.each([false, undefined])(
+    'refuses email_verified: %s',
+    async (verified) => {
+      const { finished } = await signIn({
+        sub: `google-${verified}`,
+        email: 'unverified@example.com',
+        email_verified: verified,
+        name: 'Nobody',
+      });
+      expect(finished.headers.get('location')).toContain('email_not_verified');
+      expect(cookies(finished)).not.toContain('session_token=');
+      const emails = (await db.select().from(user)).map(({ email }) => email);
+      expect(emails).not.toContain('unverified@example.com');
+    },
+  );
 
   it('lets the same account back in, and picks up a new name', async () => {
     const claims = {
@@ -267,7 +284,9 @@ describe('when the database fails', () => {
 
     await db.execute(sql`alter table portal_verification rename to hidden_too`);
     const callback = await handleAuthRequest(
-      new Request(`${ORIGIN}/api/auth/callback/google?code=secret&state=secret`),
+      new Request(
+        `${ORIGIN}/api/auth/callback/google?code=secret&state=secret`,
+      ),
     );
     expect(callback.headers.get('location')).toMatch(
       `${ORIGIN}/?signin=failed&error=`,

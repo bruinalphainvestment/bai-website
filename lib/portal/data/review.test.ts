@@ -1,9 +1,19 @@
+import { randomUUID } from 'node:crypto';
+
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../db';
 import { portalEmail } from '../db/schema';
-import { makeCycle, makeViewer, PDF, question, useTestDb } from '../db/testing';
+import {
+  fromOnePage,
+  makeCycle,
+  makeViewer,
+  PDF,
+  question,
+  useTestDb,
+} from '../db/testing';
+
 import type { Cycle, Viewer } from '../types';
 import { getMine, getOrCreateDraft, saveDraft, submit } from './applications';
 import { exportApplications } from './export';
@@ -93,13 +103,16 @@ describe('reading', () => {
     expect(await getApplication(admin, id)).toBeNull();
     expect(await setStage(admin, id, 'accepted')).toBe(false);
     expect(
-      await saveReview(admin, {
-        applicationId: id,
-        round: 'application',
-        score: 3,
-        notes: '',
-      }),
-    ).toBe(false);
+      await saveReview(
+        admin,
+        fromOnePage({
+          applicationId: id,
+          round: 'application',
+          score: 3,
+          notes: '',
+        }),
+      ),
+    ).toEqual({ ok: false, reason: 'missing' });
     expect(await getReadableFile(admin, fileId)).toBeNull();
     expect(await exportApplications(admin, cycle.id)).not.toContain('draft');
 
@@ -138,15 +151,21 @@ describe('reading', () => {
       [reviewer, 2],
     ] as const) {
       const review = { round: 'application', score, notes: '' } as const;
-      await saveReview(viewer, { applicationId: bob.id, ...review });
+      await saveReview(
+        viewer,
+        fromOnePage({ applicationId: bob.id, ...review }),
+      );
     }
     // A second save replaces the first.
-    await saveReview(reviewer, {
-      applicationId: bob.id,
-      round: 'application',
-      score: 4,
-      notes: 'better',
-    });
+    await saveReview(
+      reviewer,
+      fromOnePage({
+        applicationId: bob.id,
+        round: 'application',
+        score: 4,
+        notes: 'better',
+      }),
+    );
 
     const byScore = await listApplications(reviewer, cycle.id, {
       sort: 'application',
@@ -179,7 +198,9 @@ describe('reading', () => {
       round: 'application',
       notes: '',
     } as const;
-    expect(await saveReview(admin, { ...review, score: 6 })).toBe(false);
+    expect(
+      await saveReview(admin, fromOnePage({ ...review, score: 6 })),
+    ).toEqual({ ok: false, reason: 'invalid' });
     expect(await setStage(admin, id, 'nope' as 'applied')).toBe(false);
   });
 });
@@ -193,7 +214,7 @@ describe('roles', () => {
       listApplications(applicant, cycle.id),
       getApplication(applicant, id),
       setStage(applicant, id, 'accepted'),
-      saveReview(applicant, { ...review, round: 'application' }),
+      saveReview(applicant, fromOnePage({ ...review, round: 'application' })),
       exportApplications(applicant, cycle.id),
       releaseStages(applicant, cycle, []),
     ];
@@ -590,7 +611,10 @@ describe('an officer who also applied', () => {
       score: 5,
       notes: 'me',
     } as const;
-    expect(await saveReview(own, review)).toBe(false);
+    expect(await saveReview(own, fromOnePage(review))).toEqual({
+      ok: false,
+      reason: 'missing',
+    });
     expect(await setStage(own, id, 'accepted')).toBe(false);
     expect(
       await releaseStages(own, cycle, [
@@ -641,14 +665,119 @@ describe('export', () => {
     const cycle = makeCycle();
     const { id } = await submitted(cycle);
     const review = { applicationId: id, round: 'application' } as const;
-    await saveReview(admin, { ...review, score: 2, notes: '' });
-    await saveReview(reviewer, { ...review, score: null, notes: 'later' });
+    await saveReview(admin, fromOnePage({ ...review, score: 2, notes: '' }));
+    await saveReview(
+      reviewer,
+      fromOnePage({ ...review, score: null, notes: 'later' }),
+    );
     const cells = async (viewer: Viewer) =>
       (await exportApplications(viewer, cycle.id)).split('\r\n')[1];
     expect(await cells(reviewer)).toContain('Hidden until you score');
-    await saveReview(reviewer, { ...review, score: 5, notes: '' });
+    await saveReview(reviewer, fromOnePage({ ...review, score: 5, notes: '' }));
     expect(await cells(reviewer)).toContain('3.5');
     const other = await makeViewer(db, 'admin');
     expect(await cells(other)).toContain('3.5');
+  });
+});
+
+describe('saving a review', () => {
+  const page = () => {
+    const id = randomUUID();
+    let number = 0;
+    return (basedOn: string | null) => ({
+      basedOn,
+      edit: { page: id, number: ++number },
+    });
+  };
+  async function setup() {
+    const { id } = await submitted(makeCycle());
+    const target = { applicationId: id, round: 'coffeeChat' } as const;
+    const stored = async () =>
+      (await getApplication(admin, id))?.reviews.map(({ score, notes }) => ({
+        score,
+        notes,
+      }));
+    return { id, target, stored };
+  }
+
+  it('changes only what was sent, and says when', async () => {
+    const { id, target, stored } = await setup();
+    const laptop = page();
+    const first = await saveReview(admin, {
+      ...target,
+      notes: 'warm',
+      ...laptop(null),
+    });
+    if (!first.ok) throw new Error(first.reason);
+    expect(first.review).toMatchObject({ score: null, notes: 'warm' });
+    const read = (await getApplication(admin, id))?.reviews[0];
+    expect(read?.updatedAt).toBe(first.review.updatedAt);
+
+    await saveReview(admin, { ...target, score: 4, ...laptop(null) });
+    expect(await stored()).toEqual([{ score: 4, notes: 'warm' }]);
+    await saveReview(admin, { ...target, score: null, ...laptop(null) });
+    expect(await stored()).toEqual([{ score: null, notes: 'warm' }]);
+  });
+
+  it('never overwrites what another device saved since', async () => {
+    const { target, stored } = await setup();
+    const laptop = page();
+    const phone = page();
+    await saveReview(admin, {
+      ...target,
+      notes: 'from the phone',
+      ...phone(null),
+    });
+    const stale = await saveReview(admin, {
+      ...target,
+      score: 4,
+      ...laptop(null),
+    });
+    expect(stale).toMatchObject({
+      ok: false,
+      reason: 'conflict',
+      review: { score: null, notes: 'from the phone' },
+    });
+    expect(await stored()).toEqual([{ score: null, notes: 'from the phone' }]);
+
+    if (stale.ok || stale.reason !== 'conflict') throw new Error('no conflict');
+    await saveReview(admin, {
+      ...target,
+      score: 4,
+      ...laptop(stale.review.updatedAt),
+    });
+    expect(await stored()).toEqual([{ score: 4, notes: 'from the phone' }]);
+    // Now the phone is the one that is behind.
+    expect(
+      await saveReview(admin, { ...target, notes: 'more', ...phone(null) }),
+    ).toMatchObject({ ok: false, reason: 'conflict' });
+  });
+
+  it('keeps the last words when one page\u2019s saves arrive out of order', async () => {
+    const { target, stored } = await setup();
+    const laptop = page();
+    const older = { ...target, notes: 'first', ...laptop(null) };
+    const newer = {
+      ...target,
+      score: 3,
+      notes: 'first and last',
+      ...laptop(null),
+    };
+    await saveReview(admin, newer);
+    expect(await saveReview(admin, older)).toMatchObject({
+      ok: true,
+      review: { score: 3, notes: 'first and last' },
+    });
+    expect(await stored()).toEqual([{ score: 3, notes: 'first and last' }]);
+  });
+
+  it('lets only one of two first saves in', async () => {
+    const { target } = await setup();
+    const results = await Promise.all(
+      [page(), page()].map((edit, index) =>
+        saveReview(admin, { ...target, notes: `page ${index}`, ...edit(null) }),
+      ),
+    );
+    expect(results.map(({ ok }) => ok).sort()).toEqual([false, true]);
   });
 });

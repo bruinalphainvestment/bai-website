@@ -41,7 +41,12 @@ export type Question = {
   minWords: number | null;
   maxWords: number | null;
   /** scale only: whole numbers, both ends included. */
-  scale: { min: number; max: number; minLabel: string | null; maxLabel: string | null } | null;
+  scale: {
+    min: number;
+    max: number;
+    minLabel: string | null;
+    maxLabel: string | null;
+  } | null;
 };
 
 export type FormSection = {
@@ -110,7 +115,11 @@ export type Viewer = {
   officer: OfficerRole | null;
 };
 
-export const REVIEW_ROUNDS = ['application', 'coffeeChat', 'finalRound'] as const;
+export const REVIEW_ROUNDS = [
+  'application',
+  'coffeeChat',
+  'finalRound',
+] as const;
 export type ReviewRound = (typeof REVIEW_ROUNDS)[number];
 
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;

@@ -52,7 +52,11 @@ describe('routeRequest', () => {
     ['apply-evil.example.com', '/form', next(false)],
     ['www.apply.example.com', '/api/portal/files', notFound],
     // This machine.
-    ['localhost:3000', '/apply/form', redirect('http://apply.localhost:3000/form')],
+    [
+      'localhost:3000',
+      '/apply/form',
+      redirect('http://apply.localhost:3000/form'),
+    ],
     ['127.0.0.1:3100', '/apply', redirect('http://apply.localhost:3100/')],
     ['localhost:3000', '/api/portal/files', notFound],
     ['apply.localhost:3000', '/form', rewrite('/apply/form')],

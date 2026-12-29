@@ -10,7 +10,7 @@ import { getOrCreateDraft } from '../data/applications';
 import { saveReview } from '../data/review';
 import { DatabaseError, openPool } from './safe';
 import { portalOfficer } from './schema';
-import { makeCycle, makeViewer, useTestDb } from './testing';
+import { fromOnePage, makeCycle, makeViewer, useTestDb } from './testing';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,12 +51,15 @@ describe('errors from the database', () => {
     await db.execute(sql`alter table portal_application rename to hidden`);
     try {
       const error = await failure(
-        saveReview(officer, {
-          applicationId: officer.userId,
-          round: 'application',
-          score: 1,
-          notes: 'secret note',
-        }),
+        saveReview(
+          officer,
+          fromOnePage({
+            applicationId: officer.userId,
+            round: 'application',
+            score: 1,
+            notes: 'secret note',
+          }),
+        ),
       );
       expect(error).toMatchObject({ name: 'DatabaseError', code: '42P01' });
       expect(inspect(error)).not.toContain(officer.userId);
@@ -66,7 +69,11 @@ describe('errors from the database', () => {
   });
 
   it('are scrubbed in every kind of query, nested transactions included', async () => {
-    const bad = { email: 'secret@example.com', role: 'x' as 'admin', addedBy: 'secret' };
+    const bad = {
+      email: 'secret@example.com',
+      role: 'x' as 'admin',
+      addedBy: 'secret',
+    };
     const attempts = [
       db.insert(portalOfficer).values(bad).then(),
       db.execute(sql`select ${'secret'}::int`),
@@ -105,8 +112,9 @@ describe('the pool', () => {
         return { rows: [], rowCount: 0 };
       }),
     });
-    vi.spyOn(pool, 'connect').mockImplementation((async () =>
-      client as unknown as PoolClient) as Pool['connect']);
+    vi.spyOn(pool, 'connect').mockImplementation(
+      (async () => client as unknown as PoolClient) as Pool['connect'],
+    );
     const db = openPool(pool);
     return { pool, client, db };
   }
@@ -123,13 +131,19 @@ describe('the pool', () => {
     'closes the connection when %s fails',
     async (step) => {
       const { client, db } = fakePool((text) => {
-        const fails = text.startsWith(step) || (step === 'rollback' && text.startsWith('select'));
-        if (fails) throw Object.assign(new Error('secret host'), { code: 'ECONNRESET' });
+        const fails =
+          text.startsWith(step) ||
+          (step === 'rollback' && text.startsWith('select'));
+        if (fails)
+          throw Object.assign(new Error('secret host'), { code: 'ECONNRESET' });
       });
       const error = await failure(
         db.transaction((tx) => tx.execute(sql`select 1`)),
       );
-      expect(error).toMatchObject({ name: 'DatabaseError', code: 'ECONNRESET' });
+      expect(error).toMatchObject({
+        name: 'DatabaseError',
+        code: 'ECONNRESET',
+      });
       expect(inspect(error)).not.toContain('secret');
       expect(client.release.mock.calls).toEqual([[true]]);
     },
@@ -137,7 +151,9 @@ describe('the pool', () => {
 
   it('scrubs a connection that could not be opened', async () => {
     const { pool, db } = fakePool(() => undefined);
-    vi.spyOn(pool, 'connect').mockRejectedValue(new Error('secret host') as never);
+    vi.spyOn(pool, 'connect').mockRejectedValue(
+      new Error('secret host') as never,
+    );
     const error = await failure(db.transaction(async () => undefined));
     expect(error).toBeInstanceOf(DatabaseError);
     expect(inspect(error)).not.toContain('secret');

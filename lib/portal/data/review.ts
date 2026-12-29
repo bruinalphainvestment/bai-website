@@ -337,52 +337,136 @@ export async function getApplication(
 const reviewSchema = z.object({
   applicationId: z.guid(),
   round: z.enum(REVIEW_ROUNDS),
-  score: z.number().int().min(1).max(5).nullable(),
+  score: z.number().int().min(1).max(5).nullable().optional(),
   notes: z
     .string()
     .max(10_000)
     // Postgres text can't hold a NUL.
-    .transform((notes) => notes.replaceAll('\0', '').trim()),
+    .transform((notes) => notes.replaceAll('\0', '').trim())
+    .optional(),
+  basedOn: z.iso.datetime().nullable(),
+  edit: z.object({
+    page: z.guid(),
+    number: z.number().int().min(0).max(2_147_483_647),
+  }),
 });
-export type ReviewInput = z.input<typeof reviewSchema>;
 
-/** Adds or replaces the viewer's own review for one round. False for a bad input or id. */
+/**
+ * One autosave. Leave out `score` or `notes` when the page hasn't changed it,
+ * but send every change that isn't confirmed yet.
+ */
+export type ReviewInput = {
+  applicationId: string;
+  round: ReviewRound;
+  score?: number | null;
+  notes?: string;
+  /** `updatedAt` of the review the officer was editing; null when there was none. */
+  basedOn: string | null;
+  /** A new `page` id per page load, and a `number` that grows with each save. */
+  edit: { page: string; number: number };
+};
+
+export type OwnReview = Pick<Review, 'score' | 'notes' | 'updatedAt'>;
+
+export type SaveReviewResult =
+  | { ok: true; review: OwnReview }
+  /** `missing`: no such application, or not one this officer may review. */
+  | { ok: false; reason: 'invalid' | 'missing' }
+  /** Another page or device saved since. Nothing was written; this is what's stored. */
+  | { ok: false; reason: 'conflict'; review: OwnReview };
+
+/**
+ * Adds or changes the viewer's own review for one round. It never overwrites
+ * something the page hasn't seen. A page's own saves may arrive in any order:
+ * the highest number wins, and an older one is answered without being written.
+ */
 export async function saveReview(
   viewer: Viewer,
   input: ReviewInput,
-): Promise<boolean> {
+): Promise<SaveReviewResult> {
   requireRole(viewer, 'officer');
   const parsed = reviewSchema.safeParse(input);
-  if (!parsed.success) return false;
-  const { applicationId, round, score, notes } = parsed.data;
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+  const { applicationId, round, basedOn, edit, ...change } = parsed.data;
 
   const db = await getDb();
-  return db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<SaveReviewResult> => {
     const [application] = await tx
       .select({ id: portalApplication.id })
       .from(portalApplication)
-      .where(and(reviewable(viewer), eq(portalApplication.id, applicationId)));
-    if (!application) return false;
+      .where(and(reviewable(viewer), eq(portalApplication.id, applicationId)))
+      // Also makes two first saves of one review take turns.
+      .for('update');
+    if (!application) return { ok: false, reason: 'missing' };
 
-    const review = { score, notes, reviewerName: viewer.name };
-    await tx
-      .insert(portalReview)
-      .values({ applicationId, round, reviewerEmail: viewer.email, ...review })
-      .onConflictDoUpdate({
-        target: [
-          portalReview.applicationId,
-          portalReview.reviewerEmail,
-          portalReview.round,
-        ],
-        set: { ...review, updatedAt: new Date() },
-      });
-    await recordEvent(tx, {
-      applicationId,
-      actor: viewer.email,
-      type: 'review',
-      data: { round, score },
+    const [stored] = await tx
+      .select()
+      .from(portalReview)
+      .where(
+        and(
+          eq(portalReview.applicationId, applicationId),
+          eq(portalReview.reviewerEmail, viewer.email),
+          eq(portalReview.round, round),
+        ),
+      );
+    const asOwn = (row: typeof portalReview.$inferSelect): OwnReview => ({
+      score: row.score,
+      notes: row.notes,
+      updatedAt: row.updatedAt.toISOString(),
     });
-    return true;
+
+    if (stored) {
+      if (stored.editPage === edit.page) {
+        if (edit.number <= (stored.editNumber ?? 0)) {
+          return { ok: true, review: asOwn(stored) };
+        }
+      } else if (
+        basedOn === null ||
+        stored.updatedAt.getTime() !== Date.parse(basedOn)
+      ) {
+        return { ok: false, reason: 'conflict', review: asOwn(stored) };
+      }
+    }
+
+    const values = {
+      score:
+        change.score === undefined ? (stored?.score ?? null) : change.score,
+      notes: change.notes ?? stored?.notes ?? '',
+      reviewerName: viewer.name,
+      editPage: edit.page,
+      editNumber: edit.number,
+      // Always later than the last one, because pages compare it.
+      updatedAt: new Date(
+        Math.max(Date.now(), (stored?.updatedAt.getTime() ?? 0) + 1),
+      ),
+    };
+    const [saved] = stored
+      ? await tx
+          .update(portalReview)
+          .set(values)
+          .where(eq(portalReview.id, stored.id))
+          .returning()
+      : await tx
+          .insert(portalReview)
+          .values({
+            applicationId,
+            round,
+            reviewerEmail: viewer.email,
+            ...values,
+          })
+          .returning();
+    if (!saved) throw new Error('The review was not saved');
+
+    // Notes save themselves every few words; one line in the history is enough.
+    if (!stored || stored.score !== saved.score) {
+      await recordEvent(tx, {
+        applicationId,
+        actor: viewer.email,
+        type: 'review',
+        data: { round, score: saved.score },
+      });
+    }
+    return { ok: true, review: asOwn(saved) };
   });
 }
 

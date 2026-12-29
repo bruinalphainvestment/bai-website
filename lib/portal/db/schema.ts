@@ -203,6 +203,9 @@ export const portalReview = pgTable(
     round: text('round').$type<ReviewRound>().notNull(),
     score: smallint('score'),
     notes: text('notes').notNull().default(''),
+    /** The open page that wrote last and its running number; see saveReview. */
+    editPage: text('edit_page'),
+    editNumber: integer('edit_number'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -86,8 +86,18 @@ describe('normalizeCycle', () => {
       { _key: 'bad-type', type: 'essay', label: 'Q' },
       { type: 'shortText', label: 'No key' },
       { _key: 'no-options', type: 'dropdown', label: 'Q' },
-      { _key: 'blank-options', type: 'ranking', label: 'Q', options: [' ', null] },
-      { _key: 'bad-scale', type: 'scale', label: 'Q', scale: { min: 5, max: 5 } },
+      {
+        _key: 'blank-options',
+        type: 'ranking',
+        label: 'Q',
+        options: [' ', null],
+      },
+      {
+        _key: 'bad-scale',
+        type: 'scale',
+        label: 'Q',
+        scale: { min: 5, max: 5 },
+      },
       { _key: 'good', type: 'shortText', label: ' Name ' },
       { _key: 'good', type: 'shortText', label: 'Same key' },
     );
@@ -188,7 +198,10 @@ describe('normalizeLanding', () => {
     expect(
       normalizeLanding({
         heading: 'Join us',
-        steps: [{ _key: 'a', title: 'Apply' }, { _key: 'b', body: 'No title' }],
+        steps: [
+          { _key: 'a', title: 'Apply' },
+          { _key: 'b', body: 'No title' },
+        ],
       }),
     ).toEqual({
       ...DEFAULT_LANDING,

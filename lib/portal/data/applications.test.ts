@@ -3,7 +3,14 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../db';
 import { portalApplication, portalEmail, portalEvent } from '../db/schema';
-import { closed, makeCycle, makeViewer, PDF, useTestDb } from '../db/testing';
+import {
+  closed,
+  fromOnePage,
+  makeCycle,
+  makeViewer,
+  PDF,
+  useTestDb,
+} from '../db/testing';
 import type { Cycle, Viewer } from '../types';
 import { getMine, getOrCreateDraft, saveDraft, submit } from './applications';
 import { getReadableFile, uploadFile } from './files';
@@ -149,7 +156,9 @@ describe('another applicant', () => {
       answers: { resume: file.id },
       version: 0,
     });
-    expect(wrongQuestion).toMatchObject({ errors: { resume: expect.any(String) } });
+    expect(wrongQuestion).toMatchObject({
+      errors: { resume: expect.any(String) },
+    });
 
     const nextCycle = makeCycle();
     await start(nextCycle, applicant);
@@ -157,17 +166,25 @@ describe('another applicant', () => {
       answers: { sample: file.id },
       version: 0,
     });
-    expect(wrongCycle).toMatchObject({ errors: { sample: expect.any(String) } });
+    expect(wrongCycle).toMatchObject({
+      errors: { sample: expect.any(String) },
+    });
   });
 
-  it.each(['not-a-uuid', '', "' or 1=1"])('treats id %j as missing', async (id) => {
-    const cycle = makeCycle();
-    const { applicant } = await start(cycle);
-    expect(await getReadableFile(applicant, id)).toBeNull();
-    expect(
-      await saveDraft(applicant, cycle, { answers: { resume: id }, version: 0 }),
-    ).toMatchObject({ ok: true });
-  });
+  it.each(['not-a-uuid', '', "' or 1=1"])(
+    'treats id %j as missing',
+    async (id) => {
+      const cycle = makeCycle();
+      const { applicant } = await start(cycle);
+      expect(await getReadableFile(applicant, id)).toBeNull();
+      expect(
+        await saveDraft(applicant, cycle, {
+          answers: { resume: id },
+          version: 0,
+        }),
+      ).toMatchObject({ ok: true });
+    },
+  );
 });
 
 describe('submitting', () => {
@@ -257,13 +274,16 @@ describe('what an applicant can see', () => {
     const reviewer = await makeViewer(db, 'reviewer', 'Secret Reviewer');
     expect(await setStage(reviewer, draft.id, 'rejected')).toBe(true);
     expect(
-      await saveReview(reviewer, {
-        applicationId: draft.id,
-        round: 'application',
-        score: 1,
-        notes: 'private note',
-      }),
-    ).toBe(true);
+      await saveReview(
+        reviewer,
+        fromOnePage({
+          applicationId: draft.id,
+          round: 'application',
+          score: 1,
+          notes: 'private note',
+        }),
+      ),
+    ).toMatchObject({ ok: true });
     const [row] = await db
       .select({ stage: portalApplication.stage })
       .from(portalApplication)
@@ -273,7 +293,13 @@ describe('what an applicant can see', () => {
     const after = await getMine(applicant, cycle.id);
     expect(after).toEqual(before);
     const sent = JSON.stringify(after);
-    for (const secret of ['rejected', '"stage"', 'private note', 'Secret', 'updatedAt']) {
+    for (const secret of [
+      'rejected',
+      '"stage"',
+      'private note',
+      'Secret',
+      'updatedAt',
+    ]) {
       expect(sent).not.toContain(secret);
     }
   });

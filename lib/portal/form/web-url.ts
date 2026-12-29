@@ -24,6 +24,7 @@ export function parseWebUrl(input: string): string | null {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   if (url.username || url.password) return null;
-  if (!/^([a-z\d_-]+\.)+[a-z][a-z\d-]*[a-z\d]$/i.test(url.hostname)) return null;
+  if (!/^([a-z\d_-]+\.)+[a-z][a-z\d-]*[a-z\d]$/i.test(url.hostname))
+    return null;
   return url.href;
 }
