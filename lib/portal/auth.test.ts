@@ -1,12 +1,17 @@
+import { inspect } from 'node:util';
+
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { viewerFromHeaders } from './access';
-import { createAuth, getAuth } from './auth';
+import { createAuth, getAuth, handleAuthRequest } from './auth';
 import type { Db } from './db';
 import { account, portalOfficer, user } from './db/schema';
 import { useTestDb } from './db/testing';
+import { isLocal, usesPglite } from './env';
+import { getStore } from './files/store';
 
-const ORIGIN = 'https://apply.example.com';
+const ORIGIN = 'https://apply.localhost';
 
 let db: Db;
 beforeAll(async () => {
@@ -45,8 +50,32 @@ const person = (email: string) => ({
   password: 'correct horse battery',
 });
 
+describe('shortcuts for local work', () => {
+  it.each<[boolean, Record<string, string | undefined>]>([
+    [true, { PORTAL_URL: undefined }],
+    [true, { PORTAL_URL: 'http://localhost:3000' }],
+    [true, { PORTAL_URL: 'http://apply.localhost:3107' }],
+    [false, { PORTAL_URL: 'http://apply.localhost:3000', VERCEL: '1' }],
+    [false, { PORTAL_URL: 'https://apply.example.com' }],
+    [false, { PORTAL_URL: 'https://localhost.example.com' }],
+    [false, { PORTAL_URL: 'https://notlocalhost' }],
+  ])('are %s for %j', (expected, env) => {
+    vi.stubEnv('PORTAL_DB', 'pglite');
+    vi.stubEnv('BLOB_READ_WRITE_TOKEN', undefined);
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    expect(isLocal()).toBe(expected);
+    expect(usesPglite()).toBe(expected);
+    if (expected) expect(getStore()).toBeDefined();
+    else expect(getStore).toThrow('BLOB_READ_WRITE_TOKEN');
+  });
+});
+
 describe('the test sign-in', () => {
   it.each([
+    [
+      'at a public address',
+      { PORTAL_TEST_AUTH: '1', PORTAL_URL: 'https://apply.example.com' },
+    ],
     ['without the flag', { PORTAL_TEST_AUTH: undefined }],
     ['with another value', { PORTAL_TEST_AUTH: 'true' }],
     ['on Vercel', { PORTAL_TEST_AUTH: '1', VERCEL: '1' }],
@@ -169,6 +198,44 @@ describe('Google', () => {
     expect(emails).not.toContain('unverified@example.com');
   });
 
+  it('lets the same account back in, and picks up a new name', async () => {
+    const claims = {
+      sub: 'google-repeat',
+      email: 'repeat@example.com',
+      email_verified: true,
+      name: 'Before',
+    };
+    await signIn(claims);
+    const { finished } = await signIn({ ...claims, name: 'After' });
+    expect(finished.headers.get('location')).toBe('/form');
+    const headers = new Headers({ cookie: cookies(finished) });
+    expect(await viewerFromHeaders(headers)).toMatchObject({
+      email: 'repeat@example.com',
+      name: 'After',
+    });
+  });
+
+  it('keeps a reissued address out of the earlier account', async () => {
+    const claims = {
+      email: 'reissued@example.com',
+      email_verified: true,
+      name: 'Person',
+    };
+    await signIn({ ...claims, sub: 'google-old-owner' });
+    const { finished } = await signIn({ ...claims, sub: 'google-new-owner' });
+    const location = new URL(finished.headers.get('location') ?? '');
+    expect(location.origin).toBe(ORIGIN);
+    expect(location.pathname).toBe('/');
+    expect(location.searchParams.get('signin')).toBe('failed');
+    expect(location.searchParams.get('error')).toBe('account_not_linked');
+    expect(cookies(finished)).not.toContain('session_token=');
+    const linked = await db
+      .select()
+      .from(account)
+      .where(eq(account.accountId, 'google-new-owner'));
+    expect(linked).toEqual([]);
+  });
+
   it('refuses to send people to another site afterwards', async () => {
     const response = await createAuth(db).handler(
       post('/sign-in/social', {
@@ -177,5 +244,36 @@ describe('Google', () => {
       }),
     );
     expect(response.status).toBe(403);
+  });
+});
+
+describe('when the database fails', () => {
+  it('prints nothing about the person, and says so after Google', async () => {
+    vi.stubEnv('PORTAL_TEST_AUTH', '1');
+    // The last test's auth was built without the flag.
+    db = await useTestDb();
+    await db.execute(sql`alter table portal_user rename to hidden`);
+    const printed: unknown[] = [];
+    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args) => {
+        printed.push(args);
+      });
+    }
+
+    const signUp = post('/sign-up/email', person('secret@example.com'));
+    const response = await handleAuthRequest(signUp);
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain('secret');
+
+    await db.execute(sql`alter table portal_verification rename to hidden_too`);
+    const callback = await handleAuthRequest(
+      new Request(`${ORIGIN}/api/auth/callback/google?code=secret&state=secret`),
+    );
+    expect(callback.headers.get('location')).toMatch(
+      `${ORIGIN}/?signin=failed&error=`,
+    );
+    vi.restoreAllMocks();
+    expect(printed.length).toBeGreaterThan(0);
+    expect(inspect(printed, { depth: null })).not.toContain('secret');
   });
 });

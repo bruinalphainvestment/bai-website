@@ -9,6 +9,7 @@ import {
   ilike,
   inArray,
   isNotNull,
+  ne,
   or,
   sql,
 } from 'drizzle-orm';
@@ -24,7 +25,12 @@ import {
   type EmailKind,
   type EmailStatus,
 } from '../db/schema';
-import { deliverInBackground, queueEmail, retryDelivery } from '../email';
+import {
+  deliverInBackground,
+  isUndelivered,
+  queueEmails,
+  retryDelivery,
+} from '../email';
 import {
   REVIEW_ROUNDS,
   STAGES,
@@ -39,14 +45,16 @@ import {
   ForbiddenError,
   isId,
   recordEvent,
+  recordEvents,
   toFileInfo,
   type FileInfo,
 } from './shared';
 
 /**
  * For officers' pages only. Everything here holds internal stages or scores, so
- * none of it may reach an applicant's browser. Drafts are invisible: every
- * query asks for a submission.
+ * none of it may reach an applicant's browser. Every query goes through
+ * `reviewable`, so a draft or the officer's own application looks like it
+ * doesn't exist.
  */
 
 function requireRole(viewer: Viewer, role: 'officer' | 'admin'): void {
@@ -55,7 +63,13 @@ function requireRole(viewer: Viewer, role: 'officer' | 'admin'): void {
   }
 }
 
-const isSubmitted = isNotNull(portalApplication.submittedAt);
+/** Submitted, and not the officer's own: nobody handles their own application. */
+export function reviewable(viewer: Viewer) {
+  return and(
+    isNotNull(portalApplication.submittedAt),
+    ne(portalApplication.userId, viewer.userId),
+  );
+}
 
 export type RoundSummary = {
   /** Mean of the scores given, or null when there are none. */
@@ -74,6 +88,11 @@ export type ApplicationListItem = {
   submittedAt: string;
   stage: Stage;
   releasedStage: Stage | null;
+  /**
+   * The email about the released stage; null when that stage has none, as before
+   * the first release. Anything but `sent` needs an admin's eye.
+   */
+  updateEmail: { id: string; status: EmailStatus } | null;
   rounds: Record<ReviewRound, RoundSummary>;
 };
 
@@ -132,6 +151,12 @@ function emptyRounds(): Record<ReviewRound, RoundSummary> {
   ) as Record<ReviewRound, RoundSummary>;
 }
 
+/** Joins an application to the email about the stage it shows now. */
+const isAboutReleasedStage = and(
+  eq(portalEmail.applicationId, portalApplication.id),
+  eq(portalEmail.kind, sql`'update:' || ${portalApplication.releasedStage}`),
+);
+
 /** Everything a list row needs, for applications matching `where`. */
 async function selectItems(
   viewer: Viewer,
@@ -146,9 +171,11 @@ async function selectItems(
       submittedAt: portalApplication.submittedAt,
       stage: portalApplication.stage,
       releasedStage: portalApplication.releasedStage,
+      updateEmail: { id: portalEmail.id, status: portalEmail.status },
     })
     .from(portalApplication)
-    .where(and(isSubmitted, where))
+    .leftJoin(portalEmail, isAboutReleasedStage)
+    .where(and(reviewable(viewer), where))
     .orderBy(desc(portalApplication.submittedAt));
 
   const summaries = await db
@@ -165,7 +192,7 @@ async function selectItems(
       portalApplication,
       eq(portalApplication.id, portalReview.applicationId),
     )
-    .where(and(isSubmitted, where))
+    .where(and(reviewable(viewer), where))
     .groupBy(portalReview.applicationId, portalReview.round);
 
   const roundsById = new Map<string, Record<ReviewRound, RoundSummary>>();
@@ -177,7 +204,7 @@ async function selectItems(
 
   return rows.map(({ submittedAt, ...row }) => ({
     ...row,
-    // `isSubmitted` guarantees the date; the column type can't say so.
+    // `reviewable` guarantees the date; the column type can't say so.
     submittedAt: submittedAt?.toISOString() ?? '',
     rounds: roundsById.get(row.id) ?? emptyRounds(),
   }));
@@ -239,7 +266,7 @@ export async function getApplication(
       releasedAt: portalApplication.releasedAt,
     })
     .from(portalApplication)
-    .where(and(isSubmitted, eq(portalApplication.id, id)));
+    .where(and(reviewable(viewer), eq(portalApplication.id, id)));
   if (!item || !row?.answers || !row.form) return null;
   const { cycleId, answers, form, releasedAt } = row;
 
@@ -327,7 +354,7 @@ export async function saveReview(
     const [application] = await tx
       .select({ id: portalApplication.id })
       .from(portalApplication)
-      .where(and(isSubmitted, eq(portalApplication.id, applicationId)));
+      .where(and(reviewable(viewer), eq(portalApplication.id, applicationId)));
     if (!application) return false;
 
     const review = { score, notes, reviewerName: viewer.name };
@@ -369,7 +396,7 @@ export async function setStage(
     const [row] = await tx
       .select({ stage: portalApplication.stage })
       .from(portalApplication)
-      .where(and(isSubmitted, eq(portalApplication.id, applicationId)))
+      .where(and(reviewable(viewer), eq(portalApplication.id, applicationId)))
       .for('update');
     if (!row) return false;
     if (row.stage === stage) return true;
@@ -436,7 +463,7 @@ export async function releaseStages(
             .from(portalApplication)
             .where(
               and(
-                isSubmitted,
+                reviewable(viewer),
                 eq(portalApplication.cycleId, cycle.id),
                 inArray(portalApplication.id, ids),
               ),
@@ -445,6 +472,7 @@ export async function releaseStages(
             .orderBy(asc(portalApplication.id))
             .for('update');
     const rowsById = new Map(rows.map((row) => [row.id, row]));
+    const releasing: typeof rows = [];
 
     for (const [applicationId, stage] of seen) {
       const row = rowsById.get(applicationId.toLowerCase());
@@ -458,25 +486,44 @@ export async function releaseStages(
         continue;
       }
 
-      await tx
-        .update(portalApplication)
-        .set({ releasedStage: stage, releasedAt: new Date() })
-        .where(eq(portalApplication.id, row.id));
-      await recordEvent(tx, {
+      releasing.push(row);
+      result.released.push(applicationId);
+    }
+    if (releasing.length === 0) return;
+
+    // One statement each, however many there are, to hold the locks briefly.
+    await tx
+      .update(portalApplication)
+      .set({
+        // The rows are locked and `stage` is what the admin saw.
+        releasedStage: sql`${portalApplication.stage}`,
+        releasedAt: new Date(),
+      })
+      .where(
+        inArray(
+          portalApplication.id,
+          releasing.map(({ id }) => id),
+        ),
+      );
+    await recordEvents(
+      tx,
+      releasing.map((row) => ({
         applicationId: row.id,
         actor: viewer.email,
         type: 'release',
-        data: { from: row.releasedStage, to: stage },
-      });
-      emailIds.push(
-        await queueEmail(tx, {
+        data: { from: row.releasedStage, to: row.stage },
+      })),
+    );
+    emailIds.push(
+      ...(await queueEmails(
+        tx,
+        releasing.map((row) => ({
           applicationId: row.id,
-          kind: `update:${stage}`,
+          kind: `update:${row.stage}` as const,
           to: row.email,
-        }),
-      );
-      result.released.push(applicationId);
-    }
+        })),
+      )),
+    );
   });
 
   await deliverInBackground(emailIds, cycle);
@@ -484,8 +531,46 @@ export async function releaseStages(
 }
 
 /**
+ * Sends every email about a currently released stage that didn't go out: never
+ * attempted, failed, skipped, or cut off mid-send over two minutes ago. An
+ * `unknown` one may have arrived, so it is left for retryEmail. Two admins at
+ * once are safe: whoever claims a row first sends it, and the other finds it taken.
+ */
+export async function resendUndelivered(
+  viewer: Viewer,
+  cycle: Cycle,
+): Promise<{ requeued: number }> {
+  requireRole(viewer, 'admin');
+  const db = await getDb();
+  const ids = await db.transaction(async (tx) => {
+    const current = tx
+      .select({ id: portalEmail.id })
+      .from(portalEmail)
+      .innerJoin(portalApplication, isAboutReleasedStage)
+      .where(and(reviewable(viewer), eq(portalApplication.cycleId, cycle.id)));
+    const rows = await tx
+      .update(portalEmail)
+      .set({ status: 'queued', error: null })
+      .where(and(isUndelivered(), inArray(portalEmail.id, current)))
+      .returning({ id: portalEmail.id });
+    if (rows.length > 0) {
+      await recordEvent(tx, {
+        actor: viewer.email,
+        type: 'emailResend',
+        data: { cycleId: cycle.id, emails: rows.length },
+      });
+    }
+    return rows.map(({ id }) => id);
+  });
+
+  await deliverInBackground(ids, cycle);
+  return { requeued: ids.length };
+}
+
+/**
  * Sends one email again, for an admin who saw that it failed. Null when it was
- * sent, is being sent, or isn't in this cycle. An `unknown` one may arrive twice.
+ * sent, is being sent, or isn't in this cycle. An `unknown` one may arrive
+ * twice. `queued` means the mail service asked to wait: try again later.
  */
 export async function retryEmail(
   viewer: Viewer,
@@ -507,7 +592,11 @@ export async function retryEmail(
       eq(portalApplication.id, portalEmail.applicationId),
     )
     .where(
-      and(eq(portalEmail.id, emailId), eq(portalApplication.cycleId, cycle.id)),
+      and(
+        reviewable(viewer),
+        eq(portalEmail.id, emailId),
+        eq(portalApplication.cycleId, cycle.id),
+      ),
     );
   if (!email) return null;
 

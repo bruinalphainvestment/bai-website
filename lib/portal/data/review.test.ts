@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../db';
@@ -12,6 +12,7 @@ import {
   getApplication,
   listApplications,
   releaseStages,
+  resendUndelivered,
   retryEmail,
   saveReview,
   setStage,
@@ -308,6 +309,206 @@ describe('releasing', () => {
     const mail = stubMail(accepted);
     await submit(applicant, cycle, { answers: { why: 'b' }, version: 1 });
     expect(mail.sent()).toEqual([]);
+  });
+});
+
+describe('undelivered emails', () => {
+  /** Releases `count` applications, with the mail service answering `respond`. */
+  async function release(count: number, respond: () => Response) {
+    const cycle = makeCycle();
+    const ids: string[] = [];
+    for (let index = 0; index < count; index++) {
+      const { id } = await submitted(cycle);
+      await setStage(admin, id, 'coffeeChat');
+      ids.push(id);
+    }
+    const mail = stubMail(respond);
+    await releaseStages(
+      admin,
+      cycle,
+      ids.map((applicationId) => ({ applicationId, stage: 'coffeeChat' })),
+    );
+    return { cycle, ids, mail };
+  }
+  const statuses = async (cycle: Cycle) =>
+    (await listApplications(admin, cycle.id)).map(
+      ({ updateEmail }) => updateEmail?.status ?? null,
+    );
+  const refused = () =>
+    Response.json({ success: false, errors: [{ code: 10002 }] }, { status: 500 });
+
+  it('show in the list for the released stage only', async () => {
+    const cycle = makeCycle();
+    const { id } = await submitted(cycle);
+    expect(await statuses(cycle)).toEqual([null]);
+    await setStage(admin, id, 'coffeeChat');
+    expect(await statuses(cycle)).toEqual([null]);
+    stubMail(refused);
+    await releaseStages(admin, cycle, [{ applicationId: id, stage: 'coffeeChat' }]);
+    expect(await statuses(cycle)).toEqual(['failed']);
+    expect((await getApplication(admin, id))?.updateEmail?.status).toBe('failed');
+    await setStage(admin, id, 'finalRound');
+    stubMail(accepted);
+    await releaseStages(admin, cycle, [{ applicationId: id, stage: 'finalRound' }]);
+    expect(await statuses(cycle)).toEqual(['sent']);
+    // The old stage's failure is history: nobody needs that email now.
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 0 });
+  });
+
+  it('go out once each when two admins press resend together', async () => {
+    const { cycle, ids } = await release(6, refused);
+    const otherAdmin = await makeViewer(db, 'admin');
+    const mail = stubMail(accepted);
+    await Promise.all([
+      resendUndelivered(admin, cycle),
+      resendUndelivered(otherAdmin, cycle),
+    ]);
+    const recipients = mail.sent().map(({ to }) => to);
+    expect(recipients).toHaveLength(ids.length);
+    expect(new Set(recipients).size).toBe(ids.length);
+    expect(new Set(await statuses(cycle))).toEqual(new Set(['sent']));
+    await expect(resendUndelivered(reviewer, cycle)).rejects.toThrow('Not allowed');
+  });
+
+  it('are picked up by status: never unknown, sent or still sending', async () => {
+    const { cycle, ids } = await release(7, accepted);
+    const old = new Date(Date.now() - 3 * 60 * 1000);
+    const states = [
+      ['queued', null, true],
+      ['failed', old, true],
+      ['skipped', old, true],
+      ['sending', old, true],
+      ['sending', new Date(), false],
+      ['unknown', old, false],
+      ['sent', old, false],
+    ] as const;
+    const expected = [];
+    for (const [index, [status, attemptedAt, isResent]] of states.entries()) {
+      const [row] = await db
+        .update(portalEmail)
+        .set({ status, attemptedAt })
+        .where(
+          and(
+            eq(portalEmail.applicationId, ids[index] ?? ''),
+            eq(portalEmail.kind, 'update:coffeeChat'),
+          ),
+        )
+        .returning();
+      if (isResent) expected.push(row?.to);
+    }
+    const mail = stubMail(accepted);
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 4 });
+    expect(mail.sent().map(({ to }) => to).sort()).toEqual(expected.sort());
+  });
+
+  it('wait and go on when the mail service throttles', async () => {
+    let calls = 0;
+    const { cycle, mail } = await release(8, () =>
+      ++calls <= 3 ? new Response(null, { status: 429 }) : accepted(),
+    );
+    expect(await statuses(cycle)).toEqual(Array(8).fill('sent'));
+    expect(mail.sent().length).toBeLessThanOrEqual(8 + 3);
+  });
+
+  it('stay visibly queued when there is no time to wait', async () => {
+    const { cycle, mail } = await release(
+      8,
+      () => new Response(null, { status: 429, headers: { 'Retry-After': '3600' } }),
+    );
+    expect(await statuses(cycle)).toEqual(Array(8).fill('queued'));
+    expect(mail.sent().length).toBeLessThanOrEqual(5);
+    stubMail(accepted);
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 8 });
+    expect(await statuses(cycle)).toEqual(Array(8).fill('sent'));
+  });
+
+  it('take the same few queries however many are released', async () => {
+    const queriesFor = async (count: number) => {
+      const cycle = makeCycle();
+      const items = [];
+      for (let index = 0; index < count; index++) {
+        const { id } = await submitted(cycle);
+        await setStage(admin, id, 'accepted');
+        items.push({ applicationId: id, stage: 'accepted' } as const);
+      }
+      let queries = 0;
+      const transaction = db.transaction.bind(db);
+      const spy = vi.spyOn(db, 'transaction');
+      spy.mockImplementationOnce((work, config) =>
+        transaction((tx) => {
+          const { session } = tx._;
+          const prepare = session.prepareQuery.bind(session);
+          session.prepareQuery = ((...args: Parameters<typeof prepare>) => {
+            queries++;
+            return prepare(...args);
+          }) as typeof session.prepareQuery;
+          return work(tx);
+        }, config),
+      );
+      const { released } = await releaseStages(admin, cycle, items);
+      spy.mockRestore();
+      expect(released).toHaveLength(count);
+      return queries;
+    };
+    const few = await queriesFor(1);
+    expect(few).toBeGreaterThan(0);
+    expect(await queriesFor(12)).toBe(few);
+  });
+});
+
+describe('an officer who also applied', () => {
+  it('finds no trace of their own application', async () => {
+    const cycle = makeCycle();
+    const own = await makeViewer(db, 'admin', 'Own Name');
+    const draft = await getOrCreateDraft(own, cycle);
+    const id = draft?.id ?? '';
+    const upload = await uploadFile(own, cycle, {
+      questionKey: 'resume',
+      filename: 'cv.pdf',
+      bytes: PDF,
+    });
+    const fileId = upload.ok ? upload.file.id : '';
+    await submit(own, cycle, {
+      answers: { why: 'own words', resume: fileId },
+      version: 0,
+    });
+    const other = await submitted(cycle, 'Someone Else');
+
+    // Another admin moves and releases it; the email fails.
+    await setStage(admin, id, 'accepted');
+    stubMail(() => new Response(null, { status: 400 }));
+    await releaseStages(admin, cycle, [{ applicationId: id, stage: 'accepted' }]);
+    await setStage(admin, id, 'rejected');
+    const email = (await emailsOf(id)).find(({ kind }) => kind !== 'received');
+    expect(email?.status).toBe('failed');
+    const before = await getApplication(admin, id);
+    const mail = stubMail(accepted);
+
+    expect((await listApplications(own, cycle.id)).map((item) => item.id)).toEqual([
+      other.id,
+    ]);
+    expect(await getApplication(own, id)).toBeNull();
+    const review = { applicationId: id, round: 'finalRound', score: 5, notes: 'me' } as const;
+    expect(await saveReview(own, review)).toBe(false);
+    expect(await setStage(own, id, 'accepted')).toBe(false);
+    expect(
+      await releaseStages(own, cycle, [{ applicationId: id, stage: 'rejected' }]),
+    ).toEqual({
+      released: [],
+      skipped: [{ applicationId: id, reason: 'missing' }],
+    });
+    expect(await retryEmail(own, cycle, email?.id ?? '')).toBeNull();
+    expect(await resendUndelivered(own, cycle)).toEqual({ requeued: 0 });
+    const csv = await exportApplications(own, cycle.id);
+    expect(csv).toContain('Someone Else');
+    expect(csv).not.toMatch(/Own Name|own words/);
+
+    expect(mail.sent()).toEqual([]);
+    expect(await getApplication(admin, id)).toEqual(before);
+    expect((await getMine(own, cycle.id))?.releasedStage).toBe('accepted');
+    // It stays theirs as an applicant, and other officers can read it.
+    expect(await getReadableFile(own, fileId)).toMatchObject({ id: fileId });
+    expect(await getReadableFile(reviewer, fileId)).toMatchObject({ id: fileId });
   });
 });
 

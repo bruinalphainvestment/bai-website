@@ -39,19 +39,23 @@ export type EventType =
   | 'stage'
   | 'release'
   | 'emailRetry'
+  | 'emailResend'
   | 'officerAdd'
   | 'officerRemove'
   | 'export';
 
+export type NewEvent = {
+  applicationId?: string;
+  actor: string;
+  type: EventType;
+  data?: Record<string, unknown>;
+};
+
 /** Adds to the audit trail, in the transaction that makes the change. No answers or notes. */
-export async function recordEvent(
-  tx: Tx,
-  event: {
-    applicationId?: string;
-    actor: string;
-    type: EventType;
-    data?: Record<string, unknown>;
-  },
-): Promise<void> {
-  await tx.insert(portalEvent).values(event);
+export async function recordEvents(tx: Tx, events: NewEvent[]): Promise<void> {
+  if (events.length > 0) await tx.insert(portalEvent).values(events);
+}
+
+export async function recordEvent(tx: Tx, event: NewEvent): Promise<void> {
+  await recordEvents(tx, [event]);
 }

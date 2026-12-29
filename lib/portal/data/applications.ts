@@ -6,7 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import { getDb, type Tx } from '../db';
 import { portalApplication, portalFile } from '../db/schema';
-import { deliverInBackground, queueEmail } from '../email';
+import { deliverInBackground, queueEmails } from '../email';
 import { cycleState } from '../form/cycle-state';
 import { validateAnswers } from '../form/validate';
 import type {
@@ -310,11 +310,9 @@ export async function submit(
       type: row.submittedAt ? 'resubmit' : 'submit',
     });
     emailIds.push(
-      await queueEmail(tx, {
-        applicationId: row.id,
-        kind: 'received',
-        to: viewer.email,
-      }),
+      ...(await queueEmails(tx, [
+        { applicationId: row.id, kind: 'received', to: viewer.email },
+      ])),
     );
     return { ok: true, application: await toMine(tx, updated) };
   });

@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 
 import { del, get, put } from '@vercel/blob';
 
-import { blobToken, isHosted, MissingEnvError } from '../env';
+import { blobToken, isLocal, MissingEnvError } from '../env';
 
 /** Holds bytes under a pathname. Who may read them is decided before it is called. */
 export type FileStore = {
@@ -67,6 +67,6 @@ export function getStore(): FileStore {
   const token = blobToken();
   if (token) return blobStore(token);
   // A deployment's disk is thrown away, so a missing token there is an error.
-  if (isHosted()) throw new MissingEnvError('BLOB_READ_WRITE_TOKEN');
+  if (!isLocal()) throw new MissingEnvError('BLOB_READ_WRITE_TOKEN');
   return diskStore(path.join(process.cwd(), '.portal-dev', 'files'));
 }

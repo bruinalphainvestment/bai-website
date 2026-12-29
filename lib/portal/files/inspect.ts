@@ -8,7 +8,8 @@ function hasBytes(bytes: Buffer, text: string): boolean {
 
 /**
  * What the bytes are. A .docx is a zip, so its entry names are looked for too:
- * zips store those uncompressed. One with macros is refused.
+ * zips store those uncompressed. The main part is usually word/document.xml, but
+ * Word Online writes word/document2.xml. One with macros is refused.
  */
 function kindFromBytes(bytes: Buffer): UploadKind | null {
   if (bytes.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
@@ -18,7 +19,7 @@ function kindFromBytes(bytes: Buffer): UploadKind | null {
   const isWord =
     isZip &&
     hasBytes(bytes, '[Content_Types].xml') &&
-    hasBytes(bytes, 'word/document.xml') &&
+    /word\/document\d*\.xml/.test(bytes.toString('latin1')) &&
     !hasBytes(bytes, 'vbaProject.bin');
   return isWord ? 'docx' : null;
 }

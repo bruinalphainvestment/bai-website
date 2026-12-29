@@ -38,10 +38,12 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 5. Saving and submitting are refused on the server outside the open window. A submitted application can be edited and resubmitted until the close date.
 6. Submitting stores the form as it was (`submittedForm`), so later edits in Sanity never break an old application.
 7. An email is recorded before it is sent and is unique per application and kind, so a retry never sends twice.
+8. An officer can't see, score, move, release or export their **own** application. To them it looks like it doesn't exist, though they still have `/status` like any applicant.
+9. A database error is thrown on without the query's values (`lib/portal/db/safe.ts`), because Next prints what nobody catches. Reach the database only through `getDb()`.
 
 ## Working on it
 
-- `bun run dev:portal` runs it at `http://apply.localhost:3000` with a database in `.portal-dev/`, sign-in by email and password, and a sample cycle. `PORTAL_FIXTURE=upcoming|open|closed` picks its state. None of these switches work on Vercel.
+- `bun run dev:portal` runs it at `http://apply.localhost:3000` with a database in `.portal-dev/`, sign-in by email and password, and a sample cycle. `PORTAL_FIXTURE=upcoming|open|closed` picks its state. These switches work only at a localhost address, never on Vercel.
 - `bun run test` runs the unit tests against an in-memory Postgres. `bunx playwright test -c playwright.portal.config.ts` runs the browser tests.
 - After changing `lib/portal/db/schema.ts`: `bunx drizzle-kit generate`, commit the new file in `drizzle/`, then run `bun run portal:migrate` with the production `DATABASE_URL_UNPOOLED` before deploying.
 - Reads that decide something from the cycle's dates use `loadCycle(id, { fresh: true })`; page views may use the cached copy.

@@ -3,10 +3,10 @@ import 'server-only';
 import path from 'node:path';
 
 import { Pool } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 
 import { databaseUrl, usesPglite } from '../env';
+import { guardDb, openPool } from './safe';
 import * as schema from './schema';
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -26,21 +26,20 @@ export async function openPglite(dataDir: string): Promise<Db> {
   ]);
   const db = pglite.drizzle(await PGlite.create(dataDir), { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
-  return db;
+  return guardDb(db);
 }
 
 function openNeon(): Db {
   // A pool over a websocket, because the HTTP driver has no real transactions.
-  const pool = new Pool({
-    connectionString: databaseUrl(),
-    max: 5,
-    idleTimeoutMillis: 10_000,
-    connectionTimeoutMillis: 10_000,
-    query_timeout: 15_000,
-  });
-  // An idle connection that drops emits this; unhandled, it ends the process.
-  pool.on('error', () => console.error('[portal] database connection dropped'));
-  return drizzle(pool, { schema });
+  return openPool(
+    new Pool({
+      connectionString: databaseUrl(),
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 15_000,
+    }),
+  );
 }
 
 // On globalThis because Next can load this module more than once per process,

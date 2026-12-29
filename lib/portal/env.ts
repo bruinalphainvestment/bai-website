@@ -33,9 +33,20 @@ export function databaseUrl(): string {
   return need('DATABASE_URL');
 }
 
-/** PGlite is for this machine only: a deployment always uses Postgres. */
+/**
+ * True only for someone's own machine: not Vercel, and a portal that lives at
+ * localhost. Every shortcut for local work asks this, so moving the site to
+ * another host can't switch one on for real applicants.
+ */
+export function isLocal(): boolean {
+  if (isHosted()) return false;
+  const { hostname } = new URL(portalUrl());
+  return hostname === 'localhost' || hostname.endsWith('.localhost');
+}
+
+/** PGlite is for local work: a deployment always uses Postgres. */
 export function usesPglite(): boolean {
-  return read('PORTAL_DB') === 'pglite' && !isHosted();
+  return read('PORTAL_DB') === 'pglite' && isLocal();
 }
 
 export function blobToken(): string | null {
@@ -51,14 +62,14 @@ export function portalUrl(): string {
 
 /**
  * Email and password sign-in for Playwright and local work. Needs an explicit
- * flag AND a machine that is not Vercel, so no deployment can turn it on.
+ * flag AND a local portal, so no deployment can turn it on.
  */
 export function testAuthEnabled(): boolean {
-  return process.env.PORTAL_TEST_AUTH === '1' && !isHosted();
+  return process.env.PORTAL_TEST_AUTH === '1' && isLocal();
 }
 
 export function authSecret(): string {
-  if (!isHosted() && process.env.NODE_ENV !== 'production') {
+  if (isLocal() && process.env.NODE_ENV !== 'production') {
     return read('BETTER_AUTH_SECRET') ?? 'local-development-only-not-a-secret';
   }
   return need('BETTER_AUTH_SECRET');

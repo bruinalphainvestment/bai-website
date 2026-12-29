@@ -4,10 +4,12 @@ import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
 import { getDb, type Db } from './db';
+import { DatabaseError } from './db/safe';
 import { authSchema } from './db/schema';
 import {
   authSecret,
   googleCredentials,
+  MissingEnvError,
   portalUrl,
   testAuthEnabled,
 } from './env';
@@ -62,7 +64,12 @@ export function createAuth(db: Db) {
             }
           : undefined,
     },
-    account: { updateAccountOnSignIn: false },
+    account: {
+      updateAccountOnSignIn: false,
+      // A Google account is its own person. Linking by email would hand an
+      // address that was given to someone new the application of whoever had it.
+      accountLinking: { enabled: false },
+    },
     databaseHooks: {
       user: {
         create: {
@@ -100,7 +107,11 @@ export function createAuth(db: Db) {
         '/get-session': { window: 10, max: 1000 },
       },
     },
-    onAPIError: { errorURL: `${portalUrl()}/?signin=failed` },
+    onAPIError: {
+      errorURL: `${portalUrl()}/?signin=failed`,
+      // Otherwise better-auth prints the whole error; see handleAuthRequest.
+      throw: true,
+    },
     telemetry: { enabled: false },
     logger: {
       // Messages only: the extra arguments can hold an email or a token.
@@ -120,4 +131,26 @@ export async function getAuth(): Promise<Auth> {
   const db = await getDb();
   if (built?.db !== db) built = { db, auth: createAuth(db) };
   return built.auth;
+}
+
+/**
+ * Answers a request to /api/auth. When something breaks it logs the kind of
+ * error and nothing more, and someone coming back from Google lands on the
+ * landing page with `error=server_error` instead of a blank page.
+ */
+export async function handleAuthRequest(request: Request): Promise<Response> {
+  try {
+    const auth = await getAuth();
+    return await auth.handler(request);
+  } catch (error) {
+    const isSafe =
+      error instanceof DatabaseError || error instanceof MissingEnvError;
+    const kind = error instanceof Error ? error.name : 'unknown';
+    console.error('[portal auth]', isSafe ? error.message : kind);
+    if (new URL(request.url).pathname.startsWith('/api/auth/callback/')) {
+      const location = `${portalUrl()}/?signin=failed&error=server_error`;
+      return new Response(null, { status: 302, headers: { location } });
+    }
+    return Response.json({ code: 'SERVER_ERROR' }, { status: 500 });
+  }
 }

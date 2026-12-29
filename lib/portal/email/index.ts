@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, eq, inArray, lt, or, type SQL } from 'drizzle-orm';
 import { after } from 'next/server';
 
 import { getDb, type Tx } from '../db';
@@ -17,44 +17,110 @@ import { renderEmail } from './template';
 
 /** Emails sent at the same time when an admin releases many decisions. */
 const CONCURRENCY = 5;
-/** After this, an attempt that never finished was cut off mid-send. */
+/**
+ * A batch starts no send after this long. With the send's own timeout it ends
+ * inside a minute, so a page that releases needs `maxDuration = 60`. What is
+ * left stays `queued`, where the list shows it and resendUndelivered finds it.
+ */
+const BATCH_BUDGET_MS = 45_000;
+/** The pause after a throttled send. It doubles each time in a row. */
+const FIRST_BACKOFF_MS = 500;
+const MAX_BACKOFF_MS = 15_000;
+/** Far past any batch, so an attempt this old was cut off mid-send. */
 const STALE_ATTEMPT_MS = 2 * 60 * 1000;
 
 /** Known not to have gone out. Everything else needs an admin to decide. */
 const SAFE_TO_SEND: EmailStatus[] = ['queued', 'failed'];
 const ADMIN_MAY_RETRY: EmailStatus[] = [...SAFE_TO_SEND, 'skipped', 'unknown'];
 
+export type NewEmail = { applicationId: string; kind: EmailKind; to: string };
+
 /**
- * Records an email inside the caller's transaction, before anything is sent.
- * One row exists per application and kind, so calling twice gives the same id.
+ * Records emails inside the caller's transaction, before anything is sent. One
+ * row exists per application and kind, so asking twice gives the same ids.
  */
-export async function queueEmail(
+export async function queueEmails(
   tx: Tx,
-  email: { applicationId: string; kind: EmailKind; to: string },
-): Promise<string> {
-  await tx.insert(portalEmail).values(email).onConflictDoNothing();
-  const [row] = await tx
-    .select({ id: portalEmail.id })
+  emails: NewEmail[],
+): Promise<string[]> {
+  if (emails.length === 0) return [];
+  await tx.insert(portalEmail).values(emails).onConflictDoNothing();
+  const rows = await tx
+    .select({
+      id: portalEmail.id,
+      applicationId: portalEmail.applicationId,
+      kind: portalEmail.kind,
+    })
     .from(portalEmail)
     .where(
-      and(
-        eq(portalEmail.applicationId, email.applicationId),
-        eq(portalEmail.kind, email.kind),
+      inArray(
+        portalEmail.applicationId,
+        emails.map(({ applicationId }) => applicationId),
       ),
     );
-  if (!row) throw new Error('email row missing');
-  return row.id;
+  const wanted = new Set(
+    emails.map(({ applicationId, kind }) => `${applicationId} ${kind}`),
+  );
+  return rows
+    .filter(({ applicationId, kind }) => wanted.has(`${applicationId} ${kind}`))
+    .map(({ id }) => id);
 }
 
-/** Claims one row, sends it and records the outcome. Null when it isn't ours to send. */
+/** An attempt that started too long ago to still be running. */
+function isStuck(): SQL | undefined {
+  return and(
+    eq(portalEmail.status, 'sending'),
+    lt(portalEmail.attemptedAt, new Date(Date.now() - STALE_ATTEMPT_MS)),
+  );
+}
+
+/** What resendUndelivered may put back in the queue. Never `unknown` or `sent`. */
+export function isUndelivered(): SQL | undefined {
+  return or(
+    inArray(portalEmail.status, [...SAFE_TO_SEND, 'skipped']),
+    isStuck(),
+  );
+}
+
+type Delivery = {
+  /** Null when it wasn't ours to send. */
+  status: EmailStatus | null;
+  /** Set when the mail service asked to slow down; the email is queued again. */
+  retryAfterMs?: number;
+};
+
+async function attempt(
+  email: typeof portalEmail.$inferSelect,
+  cycle: Cycle,
+): Promise<SendResult | { status: 'skipped' }> {
+  const config = emailConfig();
+  if (!config) return { status: 'skipped' };
+  const db = await getDb();
+  const [application] = await db
+    .select({ name: portalApplication.applicantName })
+    .from(portalApplication)
+    .where(eq(portalApplication.id, email.applicationId));
+  const copy =
+    email.kind === 'received' ? cycle.emails.received : cycle.emails.update;
+  return sendEmail(
+    config,
+    email.to,
+    renderEmail(
+      copy,
+      { name: application?.name ?? '', cycle: cycle.title },
+      `${portalUrl()}/status`,
+    ),
+  );
+}
+
+/** Claims one row, sends it and records the outcome. */
 async function deliver(
   id: string,
   cycle: Cycle,
   isAdminRetry: boolean,
-): Promise<EmailStatus | null> {
+): Promise<Delivery> {
   const db = await getDb();
   const attemptedAt = new Date();
-  const staleBefore = new Date(attemptedAt.getTime() - STALE_ATTEMPT_MS);
 
   // One conditional update is the lock: of two callers, only one gets the row.
   const [email] = await db
@@ -64,57 +130,67 @@ async function deliver(
       and(
         eq(portalEmail.id, id),
         isAdminRetry
-          ? or(
-              inArray(portalEmail.status, ADMIN_MAY_RETRY),
-              and(
-                eq(portalEmail.status, 'sending'),
-                lt(portalEmail.attemptedAt, staleBefore),
-              ),
-            )
+          ? or(inArray(portalEmail.status, ADMIN_MAY_RETRY), isStuck())
           : inArray(portalEmail.status, SAFE_TO_SEND),
       ),
     )
     .returning();
-  if (!email) return null;
+  if (!email) return { status: null };
 
-  const config = emailConfig();
-  let result: SendResult | { status: 'skipped' } = { status: 'skipped' };
-  if (config) {
-    const [application] = await db
-      .select({ name: portalApplication.applicantName })
-      .from(portalApplication)
-      .where(eq(portalApplication.id, email.applicationId));
-    const copy =
-      email.kind === 'received' ? cycle.emails.received : cycle.emails.update;
-    result = await sendEmail(
-      config,
-      email.to,
-      renderEmail(
-        copy,
-        { name: application?.name ?? '', cycle: cycle.title },
-        `${portalUrl()}/status`,
-      ),
-    );
-  }
-
+  const result = await attempt(email, cycle);
+  const isThrottled = result.status === 'throttled';
+  const status: EmailStatus = isThrottled ? 'queued' : result.status;
   await db
     .update(portalEmail)
     .set({
-      status: result.status,
-      error: 'error' in result ? result.error : null,
-      sentAt: result.status === 'sent' ? new Date() : null,
+      status,
+      error: isThrottled
+        ? 'throttled'
+        : 'error' in result
+          ? result.error
+          : null,
+      sentAt: status === 'sent' ? new Date() : null,
     })
-    .where(eq(portalEmail.id, id));
-  return result.status;
+    // Not if a later attempt has taken the row over from this one.
+    .where(
+      and(eq(portalEmail.id, id), eq(portalEmail.attemptedAt, attemptedAt)),
+    );
+  return isThrottled
+    ? { status, retryAfterMs: result.retryAfterMs }
+    : { status };
 }
 
 /** Sends the recorded emails that haven't gone out. Never throws. */
 async function deliverAll(ids: string[], cycle: Cycle): Promise<void> {
+  const deadline = Date.now() + BATCH_BUDGET_MS;
   const queue = [...ids];
+  // Shared, so one throttled send slows down every worker.
+  let resumeAt = 0;
+  let backoff = FIRST_BACKOFF_MS;
+
   const worker = async () => {
-    for (let id = queue.shift(); id; id = queue.shift()) {
+    while (queue.length > 0) {
+      const now = Date.now();
+      if (Math.max(now, resumeAt) >= deadline) return;
+      if (resumeAt > now) {
+        await new Promise((resolve) => setTimeout(resolve, resumeAt - now));
+        continue;
+      }
+
+      const id = queue.shift();
+      if (!id) return;
       try {
-        await deliver(id, cycle, false);
+        const { retryAfterMs } = await deliver(id, cycle, false);
+        if (retryAfterMs === undefined) {
+          backoff = FIRST_BACKOFF_MS;
+          continue;
+        }
+        queue.push(id);
+        // Sends that were already under way don't each lengthen the pause.
+        if (resumeAt <= Date.now()) {
+          resumeAt = Date.now() + Math.max(retryAfterMs, backoff);
+          backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+        }
       } catch {
         console.error('[portal] could not deliver email', id);
       }
@@ -145,5 +221,5 @@ export async function retryDelivery(
   id: string,
   cycle: Cycle,
 ): Promise<EmailStatus | null> {
-  return deliver(id, cycle, true);
+  return (await deliver(id, cycle, true)).status;
 }

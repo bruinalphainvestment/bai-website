@@ -8,12 +8,12 @@ import type { RenderedEmail } from './template';
 const REPLY_TO = 'info@bruinalphainvestment.com';
 const FROM_NAME = 'Bruin Alpha Investment';
 const TIMEOUT_MS = 10_000;
-/** Waits before trying again when throttled, which means nothing was sent. */
-const THROTTLE_WAITS_MS = [1_000, 3_000];
 
 export type SendResult =
   | { status: 'sent' }
   | { status: 'failed'; error: string }
+  /** Turned away for now, so nothing went out. */
+  | { status: 'throttled'; retryAfterMs: number }
   /** No usable answer: it may or may not have gone out. */
   | { status: 'unknown'; error: string };
 
@@ -72,8 +72,8 @@ export async function sendEmail(
   to: string,
   email: RenderedEmail,
 ): Promise<SendResult> {
-  const post = () =>
-    fetch(
+  try {
+    const response = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/email/sending/send`,
       {
         method: 'POST',
@@ -90,13 +90,12 @@ export async function sendEmail(
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },
     );
-
-  try {
-    let response = await post();
-    for (const wait of THROTTLE_WAITS_MS) {
-      if (response.status !== 429) break;
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      response = await post();
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get('retry-after'));
+      return {
+        status: 'throttled',
+        retryAfterMs: seconds > 0 ? seconds * 1000 : 0,
+      };
     }
     return await readResponse(response, to);
   } catch (error) {

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { getDb } from '../db';
 import { portalApplication } from '../db/schema';
@@ -13,7 +13,7 @@ import {
   type Viewer,
 } from '../types';
 import { toCsv } from './csv';
-import { listApplications } from './review';
+import { listApplications, reviewable } from './review';
 import { recordEvent } from './shared';
 
 const ROUND_LABELS: Record<ReviewRound, string> = {
@@ -35,7 +35,8 @@ function answerText(
 }
 
 /**
- * Every submitted application of one cycle, one row each, as CSV. Columns are
+ * Every submitted application of one cycle but the officer's own, one row each,
+ * as CSV. Columns are
  * the questions people were asked, so ones since deleted in Sanity still show.
  */
 export async function exportApplications(
@@ -52,12 +53,7 @@ export async function exportApplications(
       form: portalApplication.submittedForm,
     })
     .from(portalApplication)
-    .where(
-      and(
-        eq(portalApplication.cycleId, cycleId),
-        isNotNull(portalApplication.submittedAt),
-      ),
-    );
+    .where(and(reviewable(viewer), eq(portalApplication.cycleId, cycleId)));
 
   const byId = new Map(
     rows.map(({ id, answers, form }) => [

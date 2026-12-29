@@ -168,6 +168,19 @@ describe('uploading', () => {
     expect(sent).toBeLessThan(MAX_UPLOAD_BYTES * 2);
   });
 
+  it.each(['word/document.xml', 'word/document2.xml'])(
+    'takes a docx whose main part is %s',
+    async (part) => {
+      const bytes = Buffer.from(
+        DOCX.toString('latin1').replace('word/document.xml', part),
+        'latin1',
+      );
+      const { cookie } = await signUp();
+      const input = { cycleId: newCycle().id, cookie, name: 'a.docx', bytes };
+      expect((await upload(input)).status).toBe(201);
+    },
+  );
+
   it('is closed when the cycle is', async () => {
     const cycle = newCycle();
     cycles.set(cycle.id, closed(cycle));
