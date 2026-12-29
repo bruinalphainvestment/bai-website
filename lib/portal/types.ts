@@ -70,6 +70,8 @@ export type StageCopy = {
   ctaUrl: string | null;
 };
 
+export type EmailCopy = { subject: string; body: string };
+
 export type Cycle = {
   /** Sanity document id, without any `drafts.` prefix. */
   id: string;
@@ -81,6 +83,8 @@ export type Cycle = {
   sections: FormSection[];
   confirmation: { heading: string; body: string };
   stages: Record<Stage, StageCopy>;
+  /** Sent as plain copy; {{name}} and {{cycle}} are filled in. `update` never reveals the outcome. */
+  emails: { received: EmailCopy; update: EmailCopy };
 };
 
 export type CycleState = 'upcoming' | 'open' | 'closed';
