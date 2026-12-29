@@ -24,6 +24,9 @@ type EventsPageData = NonNullable<EventsPageQueryResult>;
 type SiteSettingsData = NonNullable<SiteSettingsQueryResult>;
 type EventEntry = AllEventsQueryResult[number];
 
+// Re-render hourly so finished events drop off without a content edit.
+export const revalidate = 3600;
+
 export async function generateMetadata(): Promise<Metadata> {
   const [pageRaw, settingsRaw] = await Promise.all([
     loadEventsPageData(),
@@ -59,7 +62,9 @@ export default async function EventsPage() {
   const pastEmpty = page.pastEmptyState ?? eventsPageFallback.pastEmptyState ?? '';
 
   const competitions = eventsList.filter((event) => event.type === 'comp');
-  const upcoming = eventsList.filter((event) => event.type !== 'comp');
+  const upcoming = eventsList.filter(
+    (event) => event.type !== 'comp' && !isOver(event),
+  );
 
   return (
     <div className="min-h-screen bg-cream text-navy pt-32 pb-24">
@@ -222,37 +227,35 @@ function CompetitionRow({
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Marked past, or finished. With no end date, an event stays up for a day. */
+function isOver(event: EventEntry): boolean {
+  if (stegaClean(event.status) === 'past') return true;
+  if (event.endDate) return Date.parse(event.endDate) < Date.now();
+  if (event.date) return Date.parse(event.date) + DAY_MS < Date.now();
+  return false;
+}
+
+// Events happen at UCLA, so format in Pacific time. The server runs in UTC,
+// which would push evening events to the next day.
+const eventDateFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Los_Angeles',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+});
+
 function formatDateLabel(event: EventEntry): string {
   if (event.date) {
     const start = new Date(event.date);
-    if (event.endDate) {
-      const end = new Date(event.endDate);
-      const sameYear = start.getFullYear() === end.getFullYear();
-      const sameMonth = sameYear && start.getMonth() === end.getMonth();
-      if (sameMonth) {
-        const month = start.toLocaleDateString('en-US', { month: 'short' });
-        return `${month} ${start.getDate()}–${end.getDate()}, ${start.getFullYear()}`;
-      }
-      const startStr = start.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        ...(sameYear ? {} : { year: 'numeric' }),
-      });
-      const endStr = end.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-      return `${startStr} – ${endStr}`;
-    }
-    return start.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
+    return event.endDate
+      ? eventDateFormat.formatRange(start, new Date(event.endDate))
+      : eventDateFormat.format(start);
   }
-  if (event.status === 'scheduled') return 'Coming Soon';
-  if (event.status === 'past') return 'Past';
+  const status = stegaClean(event.status);
+  if (status === 'scheduled') return 'Coming Soon';
+  if (status === 'past') return 'Past';
   return 'TBD';
 }
 
