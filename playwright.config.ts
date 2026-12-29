@@ -5,6 +5,8 @@ const BYPASS_SECRET = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 
 export default defineConfig({
   testDir: 'tests',
+  // They have their own config, playwright.portal.config.ts.
+  testIgnore: '**/portal/**',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // 1 retry instead of 2: balances flake tolerance with run time.

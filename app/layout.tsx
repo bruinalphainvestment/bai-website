@@ -192,15 +192,10 @@ export default async function RootLayout({
         />
 
         {GA_MEASUREMENT_ID ? (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-              strategy="afterInteractive"
-            />
-            <Script id="ga4-init" strategy="afterInteractive">
-              {`window['ga-disable-${GA_MEASUREMENT_ID}']=location.hostname.startsWith('apply.');window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_MEASUREMENT_ID}');`}
-            </Script>
-          </>
+          // The applicant portal leaves Google out, so not even the script loads.
+          <Script id="ga4-init" strategy="afterInteractive">
+            {`if(!location.hostname.startsWith('apply.')){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_MEASUREMENT_ID}');var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}';document.head.appendChild(s);}`}
+          </Script>
         ) : null}
 
         <SiteAnalytics />
