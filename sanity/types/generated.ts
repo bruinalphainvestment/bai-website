@@ -15,6 +15,13 @@
 export declare const internalGroqTypeReferenceTo: unique symbol;
 
 // Source: sanity.schema.json
+export type Scale = {
+  min?: number;
+  max?: number;
+  minLabel?: string;
+  maxLabel?: string;
+};
+
 export type SpacerSection = {
   _type: 'spacerSection';
   size?: 'small' | 'medium' | 'large' | 'section';
@@ -266,6 +273,143 @@ export type Seo = {
     hotspot?: SanityImageHotspot;
     crop?: SanityImageCrop;
     _type: 'image';
+  };
+};
+
+export type ApplicationQuestion = {
+  _type: 'applicationQuestion';
+  label?: string;
+  type?:
+    | 'shortText'
+    | 'longText'
+    | 'email'
+    | 'phone'
+    | 'url'
+    | 'number'
+    | 'singleChoice'
+    | 'dropdown'
+    | 'multiChoice'
+    | 'ranking'
+    | 'scale'
+    | 'file'
+    | 'confirm';
+  required?: boolean;
+  help?: string;
+  placeholder?: string;
+  options?: Array<string>;
+  allowOther?: boolean;
+  maxChoices?: number;
+  minWords?: number;
+  maxWords?: number;
+  scale?: Scale;
+};
+
+export type ApplicationCycleReference = {
+  _ref: string;
+  _type: 'reference';
+  _weak?: boolean;
+  [internalGroqTypeReferenceTo]?: 'applicationCycle';
+};
+
+export type ApplicationPortal = {
+  _id: string;
+  _type: 'applicationPortal';
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  currentCycle?: ApplicationCycleReference;
+  heading?: string;
+  subheading?: string;
+  steps?: Array<{
+    title?: string;
+    body?: string;
+    _type: 'portalStep';
+    _key: string;
+  }>;
+  signInHelp?: string;
+  upcomingMessage?: string;
+  closedMessage?: string;
+  contactEmail?: string;
+};
+
+export type ApplicationCycle = {
+  _id: string;
+  _type: 'applicationCycle';
+  _createdAt: string;
+  _updatedAt: string;
+  _rev: string;
+  title?: string;
+  opensAt?: string;
+  closesAt?: string;
+  intro?: string;
+  sections?: Array<{
+    title?: string;
+    description?: string;
+    questions?: Array<
+      {
+        _key: string;
+      } & ApplicationQuestion
+    >;
+    _type: 'applicationSection';
+    _key: string;
+  }>;
+  confirmation?: {
+    heading?: string;
+    body?: string;
+  };
+  stages?: {
+    applied?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    coffeeChat?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    finalRound?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    accepted?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    waitlisted?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    rejected?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+  };
+  emails?: {
+    received?: {
+      subject?: string;
+      body?: string;
+    };
+    update?: {
+      subject?: string;
+      body?: string;
+    };
   };
 };
 
@@ -872,6 +1016,7 @@ export type Geopoint = {
 };
 
 export type AllSanitySchemaTypes =
+  | Scale
   | SpacerSection
   | SanityImageAssetReference
   | GallerySection
@@ -895,6 +1040,10 @@ export type AllSanitySchemaTypes =
   | HeroSection
   | PageHero
   | Seo
+  | ApplicationQuestion
+  | ApplicationCycleReference
+  | ApplicationPortal
+  | ApplicationCycle
   | CommitteeReference
   | Event
   | Project
@@ -1582,6 +1731,223 @@ export type CommitteeRedirectMapQueryResult = Array<{
 }>;
 
 // Source: sanity/lib/queries.ts
+// Variable: applicationPortalQuery
+// Query: *[_type == "applicationPortal" && _id == "applicationPortal"][0] {    heading,    subheading,    steps[] { _key, title, body },    signInHelp,    upcomingMessage,    closedMessage,    contactEmail,    currentCycle-> {    _id,    title,    opensAt,    closesAt,    intro,    sections[] {      _key,      title,      description,      questions[] {        _key,        type,        label,        help,        placeholder,        required,        options,        allowOther,        maxChoices,        minWords,        maxWords,        scale      }    },    confirmation,    stages,    emails  }  }
+export type ApplicationPortalQueryResult = {
+  heading: string | null;
+  subheading: string | null;
+  steps: Array<{
+    _key: string;
+    title: string | null;
+    body: string | null;
+  }> | null;
+  signInHelp: string | null;
+  upcomingMessage: string | null;
+  closedMessage: string | null;
+  contactEmail: string | null;
+  currentCycle: {
+    _id: string;
+    title: string | null;
+    opensAt: string | null;
+    closesAt: string | null;
+    intro: string | null;
+    sections: Array<{
+      _key: string;
+      title: string | null;
+      description: string | null;
+      questions: Array<{
+        _key: string;
+        type:
+          | 'confirm'
+          | 'dropdown'
+          | 'email'
+          | 'file'
+          | 'longText'
+          | 'multiChoice'
+          | 'number'
+          | 'phone'
+          | 'ranking'
+          | 'scale'
+          | 'shortText'
+          | 'singleChoice'
+          | 'url'
+          | null;
+        label: string | null;
+        help: string | null;
+        placeholder: string | null;
+        required: boolean | null;
+        options: Array<string> | null;
+        allowOther: boolean | null;
+        maxChoices: number | null;
+        minWords: number | null;
+        maxWords: number | null;
+        scale: Scale | null;
+      }> | null;
+    }> | null;
+    confirmation: {
+      heading?: string;
+      body?: string;
+    } | null;
+    stages: {
+      applied?: {
+        label?: string;
+        heading?: string;
+        body?: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+      };
+      coffeeChat?: {
+        label?: string;
+        heading?: string;
+        body?: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+      };
+      finalRound?: {
+        label?: string;
+        heading?: string;
+        body?: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+      };
+      accepted?: {
+        label?: string;
+        heading?: string;
+        body?: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+      };
+      waitlisted?: {
+        label?: string;
+        heading?: string;
+        body?: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+      };
+      rejected?: {
+        label?: string;
+        heading?: string;
+        body?: string;
+        ctaLabel?: string;
+        ctaUrl?: string;
+      };
+    } | null;
+    emails: {
+      received?: {
+        subject?: string;
+        body?: string;
+      };
+      update?: {
+        subject?: string;
+        body?: string;
+      };
+    } | null;
+  } | null;
+} | null;
+
+// Source: sanity/lib/queries.ts
+// Variable: applicationCycleQuery
+// Query: *[_type == "applicationCycle" && _id == $id][0] {    _id,    title,    opensAt,    closesAt,    intro,    sections[] {      _key,      title,      description,      questions[] {        _key,        type,        label,        help,        placeholder,        required,        options,        allowOther,        maxChoices,        minWords,        maxWords,        scale      }    },    confirmation,    stages,    emails  }
+export type ApplicationCycleQueryResult = {
+  _id: string;
+  title: string | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  intro: string | null;
+  sections: Array<{
+    _key: string;
+    title: string | null;
+    description: string | null;
+    questions: Array<{
+      _key: string;
+      type:
+        | 'confirm'
+        | 'dropdown'
+        | 'email'
+        | 'file'
+        | 'longText'
+        | 'multiChoice'
+        | 'number'
+        | 'phone'
+        | 'ranking'
+        | 'scale'
+        | 'shortText'
+        | 'singleChoice'
+        | 'url'
+        | null;
+      label: string | null;
+      help: string | null;
+      placeholder: string | null;
+      required: boolean | null;
+      options: Array<string> | null;
+      allowOther: boolean | null;
+      maxChoices: number | null;
+      minWords: number | null;
+      maxWords: number | null;
+      scale: Scale | null;
+    }> | null;
+  }> | null;
+  confirmation: {
+    heading?: string;
+    body?: string;
+  } | null;
+  stages: {
+    applied?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    coffeeChat?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    finalRound?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    accepted?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    waitlisted?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+    rejected?: {
+      label?: string;
+      heading?: string;
+      body?: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+    };
+  } | null;
+  emails: {
+    received?: {
+      subject?: string;
+      body?: string;
+    };
+    update?: {
+      subject?: string;
+      body?: string;
+    };
+  } | null;
+} | null;
+
+// Source: sanity/lib/queries.ts
 // Variable: sitemapPagesQuery
 // Query: *[_type in [    "homePage",    "aboutPage",    "teamPage",    "projectsPage",    "eventsPage",    "trainingPage",    "joinPage",    "committeesIndexPage"  ]] {    _type,    _updatedAt  }
 export type SitemapPagesQueryResult = Array<
@@ -1641,6 +2007,8 @@ declare module '@sanity/client' {
     '\n  *[_type == "committee" && slug.current == $slug][0] {\n    _id,\n    name,\n    "slug": slug.current,\n    tagline,\n    description,\n    curriculum,\n    curriculumEnabled,\n    curriculumHeading,\n    curriculumTerm,\n    learn,\n    learnHeading,\n    differentiator,\n    differentiatorHeading,\n    signatureProjectsHeading,\n    directorQuote,\n    redirectsFrom,\n    accentColor,\n    order,\n    directorPlaceholder,\n    seo,\n    _updatedAt,\n    "directors": directors[]->{\n      _id,\n      firstName,\n      lastName,\n      role,\n      committee,\n      gradYear,\n      bio,\n      linkedinUrl,\n      headshot,\n      photoReleaseObtained,\n      monogramOverride\n    },\n    "director": director->{\n      _id,\n      firstName,\n      lastName,\n      role,\n      committee,\n      gradYear,\n      bio,\n      linkedinUrl,\n      headshot,\n      photoReleaseObtained,\n      monogramOverride\n    },\n    "projects": signatureProjects[]->{\n      _id,\n      name,\n      "slug": slug.current,\n      summary,\n      status\n    }\n  }\n': CommitteeBySlugQueryResult;
     '\n  *[_type == "committee" && defined(slug.current)] {\n    "slug": slug.current\n  }\n': CommitteeSlugsQueryResult;
     '\n  *[_type == "committee" && defined(slug.current)] {\n    "slug": slug.current,\n    redirectsFrom\n  }\n': CommitteeRedirectMapQueryResult;
+    '\n  *[_type == "applicationPortal" && _id == "applicationPortal"][0] {\n    heading,\n    subheading,\n    steps[] { _key, title, body },\n    signInHelp,\n    upcomingMessage,\n    closedMessage,\n    contactEmail,\n    currentCycle-> {\n    _id,\n    title,\n    opensAt,\n    closesAt,\n    intro,\n    sections[] {\n      _key,\n      title,\n      description,\n      questions[] {\n        _key,\n        type,\n        label,\n        help,\n        placeholder,\n        required,\n        options,\n        allowOther,\n        maxChoices,\n        minWords,\n        maxWords,\n        scale\n      }\n    },\n    confirmation,\n    stages,\n    emails\n  }\n  }\n': ApplicationPortalQueryResult;
+    '\n  *[_type == "applicationCycle" && _id == $id][0] {\n    _id,\n    title,\n    opensAt,\n    closesAt,\n    intro,\n    sections[] {\n      _key,\n      title,\n      description,\n      questions[] {\n        _key,\n        type,\n        label,\n        help,\n        placeholder,\n        required,\n        options,\n        allowOther,\n        maxChoices,\n        minWords,\n        maxWords,\n        scale\n      }\n    },\n    confirmation,\n    stages,\n    emails\n  }\n': ApplicationCycleQueryResult;
     '\n  *[_type in [\n    "homePage",\n    "aboutPage",\n    "teamPage",\n    "projectsPage",\n    "eventsPage",\n    "trainingPage",\n    "joinPage",\n    "committeesIndexPage"\n  ]] {\n    _type,\n    _updatedAt\n  }\n': SitemapPagesQueryResult;
   }
 }

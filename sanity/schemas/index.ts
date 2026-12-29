@@ -1,6 +1,8 @@
 import type { SchemaTypeDefinition } from 'sanity';
 
 import { aboutPage } from './aboutPage';
+import { applicationCycle } from './applicationCycle';
+import { applicationPortal } from './applicationPortal';
 import { committee } from './committee';
 import { committeesIndexPage } from './committeesIndexPage';
 import { event } from './event';
@@ -15,6 +17,7 @@ import { siteSettings } from './siteSettings';
 import { teamPage } from './teamPage';
 import { trainingPage } from './trainingPage';
 
+import { applicationQuestion } from './objects/applicationQuestion';
 import { committeesTeaserSection } from './objects/committeesTeaserSection';
 import { ctaSection } from './objects/ctaSection';
 import { foundingTeamSection } from './objects/foundingTeamSection';
@@ -50,6 +53,9 @@ export const schemaTypes: SchemaTypeDefinition[] = [
   member,
   project,
   event,
+  applicationPortal,
+  applicationCycle,
+  applicationQuestion,
   seo,
   pageHero,
   heroSection,

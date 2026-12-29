@@ -34,5 +34,8 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Unit tests
+        run: bun run test
+
       - name: Sanity-managed content audit
         run: bunx playwright test tests/editable-content.spec.ts --project=chromium-desktop --grep "hardcoded|queried and seeded|committee detail visible content|preserve seed"

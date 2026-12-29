@@ -1,0 +1,297 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { GET as exportCsv } from '@/app/api/portal/export/route';
+import { GET as getFile } from '@/app/api/portal/files/[id]/route';
+import { POST as postFile } from '@/app/api/portal/files/route';
+
+import { getAuth } from './auth';
+import { getMine, saveDraft, submit } from './data/applications';
+import { MAX_FILES_PER_USER } from './data/files';
+import type { Db } from './db';
+import { portalFile, portalOfficer } from './db/schema';
+import {
+  closed,
+  DOCX,
+  makeCycle,
+  PDF,
+  storedPathnames,
+  useTestDb,
+} from './db/testing';
+import { viewerFromHeaders } from './access';
+import type { Cycle, OfficerRole } from './types';
+import { MAX_UPLOAD_BYTES, UPLOAD_TYPES } from './types';
+
+vi.mock('./files/store', async () => ({
+  getStore: (await import('./db/testing')).memoryStore,
+}));
+
+const cycles = new Map<string, Cycle>();
+vi.mock('./form/load', () => ({
+  loadCycle: async (id: string) => cycles.get(id) ?? null,
+}));
+
+const HOST = 'apply.localhost:3000';
+const ORIGIN = `http://${HOST}`;
+
+let db: Db;
+beforeAll(async () => {
+  vi.stubEnv('VERCEL', undefined);
+  vi.stubEnv('PORTAL_URL', ORIGIN);
+  vi.stubEnv('PORTAL_TEST_AUTH', '1');
+  db = await useTestDb();
+});
+
+function newCycle(): Cycle {
+  const cycle = makeCycle();
+  cycles.set(cycle.id, cycle);
+  return cycle;
+}
+
+let people = 0;
+/** Signs someone up over HTTP and returns their cookie. */
+async function signUp(officer?: OfficerRole) {
+  const email = `person-${++people}@example.com`;
+  if (officer) {
+    await db
+      .insert(portalOfficer)
+      .values({ email, role: officer, addedBy: 'setup' });
+  }
+  const auth = await getAuth();
+  const response = await auth.handler(
+    new Request(`${ORIGIN}/api/auth/sign-up/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({ name: 'Test', email, password: 'long password' }),
+    }),
+  );
+  const cookie = response.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .join('; ');
+  const viewer = await viewerFromHeaders(new Headers({ cookie }));
+  if (!viewer) throw new Error('not signed in');
+  return { cookie, viewer };
+}
+
+type Upload = {
+  cookie?: string;
+  cycleId: string;
+  questionKey?: string;
+  name?: string;
+  type?: string;
+  bytes?: Buffer;
+  origin?: string;
+};
+
+function upload(input: Upload) {
+  const { cookie = '', origin = ORIGIN, bytes = PDF } = input;
+  const form = new FormData();
+  form.set('cycleId', input.cycleId);
+  form.set('questionKey', input.questionKey ?? 'resume');
+  form.set(
+    'file',
+    new File([new Uint8Array(bytes)], input.name ?? 'resume.pdf', {
+      type: input.type ?? 'application/pdf',
+    }),
+  );
+  return postFile(
+    new Request(`${ORIGIN}/api/portal/files`, {
+      method: 'POST',
+      headers: { cookie, origin, host: HOST },
+      body: form,
+    }),
+  );
+}
+
+async function uploadedId(input: Upload): Promise<string> {
+  const response = await upload(input);
+  expect(response.status).toBe(201);
+  return ((await response.json()) as { file: { id: string } }).file.id;
+}
+
+function read(id: string, cookie = '') {
+  return getFile(
+    new Request(`${ORIGIN}/api/portal/files/${id}`, { headers: { cookie } }),
+    { params: Promise.resolve({ id }) },
+  );
+}
+
+describe('uploading', () => {
+  it('needs a session and the same origin', async () => {
+    const { id: cycleId } = newCycle();
+    expect((await upload({ cycleId })).status).toBe(401);
+    const { cookie } = await signUp();
+    const origin = 'https://www.bruinalphainvestment.com';
+    expect((await upload({ cycleId, cookie, origin })).status).toBe(403);
+  });
+
+  it.each<[string, Partial<Upload>, number]>([
+    ['HTML called PDF', { bytes: Buffer.from('<script>1</script>') }, 415],
+    ['a PDF called docx', { name: 'resume.docx' }, 415],
+    ['a PDF called html', { name: 'resume.pdf.html' }, 415],
+    ['a zip called docx', { name: 'a.docx', bytes: Buffer.from('PK\x03\x04') }, 415],
+    ['a docx with macros', { name: 'a.docx', bytes: Buffer.concat([DOCX, Buffer.from('vbaProject.bin')]) }, 415],
+    ['an empty file', { bytes: Buffer.alloc(0) }, 415],
+    ['a file over the limit', { bytes: Buffer.concat([PDF, Buffer.alloc(MAX_UPLOAD_BYTES)]) }, 413],
+    ['a question without files', { questionKey: 'why' }, 400],
+    ['an unknown question', { questionKey: 'nope' }, 400],
+    ['an unknown cycle', { cycleId: 'nope' }, 404],
+  ])('refuses %s', async (_, input, status) => {
+    const { cookie } = await signUp();
+    const response = await upload({ cycleId: newCycle().id, cookie, ...input });
+    expect(response.status).toBe(status);
+  });
+
+  it('refuses a body with no length once it passes the limit', async () => {
+    const { cookie } = await signUp();
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1024 * 1024;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    const response = await postFile(
+      new Request(`${ORIGIN}/api/portal/files`, {
+        method: 'POST',
+        headers: {
+          cookie,
+          origin: ORIGIN,
+          host: HOST,
+          'Content-Type': 'multipart/form-data; boundary=x',
+        },
+        body,
+        duplex: 'half',
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    expect(sent).toBeLessThan(MAX_UPLOAD_BYTES * 2);
+  });
+
+  it('is closed when the cycle is', async () => {
+    const cycle = newCycle();
+    cycles.set(cycle.id, closed(cycle));
+    const { cookie } = await signUp();
+    expect((await upload({ cycleId: cycle.id, cookie })).status).toBe(403);
+  });
+
+  it('ignores the type the browser claims', async () => {
+    const { id: cycleId } = newCycle();
+    const { cookie } = await signUp();
+    const id = await uploadedId({ cycleId, cookie, type: 'text/html' });
+    const response = await read(id, cookie);
+    expect(response.headers.get('content-type')).toBe(UPLOAD_TYPES.pdf);
+  });
+
+  it('removes earlier uploads nobody uses and keeps the submitted one', async () => {
+    const cycle = newCycle();
+    const { cookie, viewer } = await signUp();
+    const input = { cycleId: cycle.id, cookie };
+    const first = await uploadedId(input);
+    const stored = storedPathnames().length;
+    const kept = await uploadedId(input);
+    expect(storedPathnames()).toHaveLength(stored);
+    expect((await read(first, cookie)).status).toBe(404);
+
+    await submit(viewer, cycle, {
+      answers: { why: 'x', resume: kept },
+      version: 0,
+    });
+    const draft = await uploadedId(input);
+    await saveDraft(viewer, cycle, {
+      answers: { why: 'x', resume: draft },
+      version: 1,
+    });
+    const latest = await uploadedId(input);
+    for (const id of [kept, draft, latest]) {
+      expect((await read(id, cookie)).status).toBe(200);
+    }
+  });
+
+  it('has a limit per person', async () => {
+    const cycle = newCycle();
+    const { cookie, viewer } = await signUp();
+    await uploadedId({ cycleId: cycle.id, cookie });
+    const application = await getMine(viewer, cycle.id);
+    await db.insert(portalFile).values(
+      Array.from({ length: MAX_FILES_PER_USER - 1 }, (_, index) => ({
+        ownerUserId: viewer.userId,
+        applicationId: application?.id ?? '',
+        questionKey: `old-${index}`,
+        pathname: `${viewer.userId}-${index}`,
+        filename: 'a.pdf',
+        contentType: UPLOAD_TYPES.pdf,
+        size: 1,
+      })),
+    );
+    const response = await upload({
+      cycleId: cycle.id,
+      cookie,
+      questionKey: 'sample',
+    });
+    expect(response.status).toBe(409);
+  });
+});
+
+describe('reading a file', () => {
+  it('serves a PDF inline to its owner, never cached', async () => {
+    const { id: cycleId } = newCycle();
+    const { cookie } = await signUp();
+    const name = '../../Ré"su\r\nmé.pdf';
+    const id = await uploadedId({ cycleId, cookie, name });
+    const response = await read(id, cookie);
+    expect(Buffer.from(await response.arrayBuffer()).equals(PDF)).toBe(true);
+    const disposition = response.headers.get('content-disposition') ?? '';
+    expect(disposition).toMatch(/^inline; filename="[^"\r\n/]*\.pdf"; filename\*=UTF-8''/);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('serves a Word file only as a sandboxed download', async () => {
+    const { id: cycleId } = newCycle();
+    const { cookie } = await signUp();
+    const id = await uploadedId({ cycleId, cookie, name: 'a.DOCX', bytes: DOCX });
+    const response = await read(id, cookie);
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment/);
+    expect(response.headers.get('content-security-policy')).toContain('sandbox');
+  });
+
+  it('is a 404 for other applicants, and for officers until it is submitted', async () => {
+    const cycle = newCycle();
+    const { cookie, viewer } = await signUp();
+    const other = await signUp();
+    const officer = await signUp('reviewer');
+    const id = await uploadedId({ cycleId: cycle.id, cookie });
+
+    expect((await read(id)).status).toBe(401);
+    expect((await read(id, other.cookie)).status).toBe(404);
+    expect((await read('nonsense', cookie)).status).toBe(404);
+    expect((await read(id, officer.cookie)).status).toBe(404);
+    await submit(viewer, cycle, {
+      answers: { why: 'x', resume: id },
+      version: 0,
+    });
+    expect((await read(id, officer.cookie)).status).toBe(200);
+    expect((await read(id, other.cookie)).status).toBe(404);
+  });
+});
+
+describe('exporting', () => {
+  it('is for officers', async () => {
+    const cycle = newCycle();
+    const get = (cookie: string, query = `?cycle=${cycle.id}`) =>
+      exportCsv(
+        new Request(`${ORIGIN}/api/portal/export${query}`, {
+          headers: { cookie },
+        }),
+      );
+    expect((await get('')).status).toBe(401);
+    expect((await get((await signUp()).cookie)).status).toBe(404);
+    const { cookie } = await signUp('reviewer');
+    expect((await get(cookie, '')).status).toBe(400);
+    const response = await get(cookie);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/csv');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+});

@@ -1,0 +1,54 @@
+import { checkViewer, isSameOrigin, jsonError } from '@/lib/portal/access';
+import { uploadFile, type UploadResult } from '@/lib/portal/data/files';
+import { readLimitedForm } from '@/lib/portal/files/read-form';
+import { loadCycle } from '@/lib/portal/form/load';
+import { MAX_UPLOAD_BYTES } from '@/lib/portal/types';
+
+type Refusal = Extract<UploadResult, { ok: false }>['reason'];
+
+const TOO_LARGE = 'That file is over 4 MB. Upload a smaller one.';
+const REFUSALS: Record<Refusal, [status: number, message: string]> = {
+  closed: [403, 'Applications are not open right now.'],
+  question: [400, 'This question does not take a file. Reload the page.'],
+  size: [413, TOO_LARGE],
+  type: [415, 'Upload a PDF or a Word (.docx) file.'],
+  quota: [409, 'You have too many stored files. Email us for help.'],
+};
+
+/**
+ * Upload one file. Form fields: `file`, `cycleId`, `questionKey`. Answers with
+ * `{ file: FileInfo }`, whose id goes into the draft, or `{ error }` to show.
+ */
+export async function POST(request: Request): Promise<Response> {
+  if (!isSameOrigin(request)) return jsonError(403, 'Not allowed.');
+  const { viewer, response } = await checkViewer(request);
+  if (response) return response;
+
+  const form = await readLimitedForm(request, MAX_UPLOAD_BYTES);
+  if (form === 'too-large') return jsonError(413, TOO_LARGE);
+  const file = form?.get('file');
+  const cycleId = form?.get('cycleId');
+  const questionKey = form?.get('questionKey');
+  if (
+    !(file instanceof File) ||
+    typeof cycleId !== 'string' ||
+    typeof questionKey !== 'string'
+  ) {
+    return jsonError(400, 'Choose a file to upload.');
+  }
+  if (file.size > MAX_UPLOAD_BYTES) return jsonError(413, TOO_LARGE);
+
+  const cycle = await loadCycle(cycleId);
+  if (!cycle) return jsonError(404, 'Not found.');
+
+  const result = await uploadFile(viewer, cycle, {
+    questionKey,
+    filename: file.name,
+    bytes: Buffer.from(await file.arrayBuffer()),
+  });
+  if (!result.ok) return jsonError(...REFUSALS[result.reason]);
+  return Response.json(
+    { file: result.file },
+    { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
+  );
+}
