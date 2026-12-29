@@ -1,0 +1,39 @@
+# Applicant Portal
+
+Lives at `https://apply.bruinalphainvestment.com`, in the same Next.js app as the main site.
+
+## Where data lives
+
+| Data                                         | Where                                            | Why                                                   |
+| :------------------------------------------- | :----------------------------------------------- | :---------------------------------------------------- |
+| Questions, dates, page copy, stage messages  | Sanity (`applicationCycle`, `applicationPortal`) | Officers edit it in the Studio                        |
+| Answers, stages, scores, notes, officer list | Neon Postgres (`portal_*` tables)                | The Sanity dataset is **public**: anyone can query it |
+| Resumes and other uploads                    | Vercel Blob, private store                       | Served only through a route that checks who is asking |
+
+Never put an applicant's data or an officer's email in Sanity, in this repo (it is public), or in a log line.
+
+## Routing
+
+`middleware.ts` looks at the host. On `apply.*` every page path `/x` is rewritten to `/apply/x`, so links inside the portal are written without the prefix (`/form`, never `/apply/form`). On any other host `/apply/*` redirects to the portal. Locally use `http://apply.localhost:3000`.
+
+| Path                 | Who       | What                                             |
+| :------------------- | :-------- | :----------------------------------------------- |
+| `/`                  | anyone    | Landing: dates, steps, sign in or continue       |
+| `/form`              | signed in | The application, autosaved                       |
+| `/status`            | signed in | Stage and decision, as released                  |
+| `/review`            | officers  | Applicant list, filters, CSV                     |
+| `/review/[id]`       | officers  | Answers, resume, scores, notes, stage            |
+| `/review/officers`   | admins    | Who may review                                   |
+| `/api/auth/*`        |           | Sign-in (better-auth, Google)                    |
+| `/api/portal/files`  | signed in | Upload; `/api/portal/files/[id]` serves one file |
+| `/api/portal/export` | officers  | CSV                                              |
+
+## Rules the code keeps
+
+1. **Every** server action, route handler and portal page checks access itself, through `lib/portal/access.ts`. Middleware is routing, not security.
+2. An applicant can read and write only their own application. Someone else's id returns 404, never 403.
+3. Officers see an application only once it is submitted, and see `submittedAnswers`, never the live draft.
+4. `stage` is internal. Applicants see `releasedStage`, which changes only when an admin releases it. Nothing sent to an applicant's browser may contain `stage`, scores, notes or reviewer names.
+5. Saving and submitting are refused on the server outside the open window. A submitted application can be edited and resubmitted until the close date.
+6. Submitting stores the form as it was (`submittedForm`), so later edits in Sanity never break an old application.
+7. An email is recorded before it is sent and is unique per application and kind, so a retry never sends twice.
