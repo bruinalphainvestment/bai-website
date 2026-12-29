@@ -1,0 +1,113 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useTransition } from 'react';
+
+import { resendAction } from '../actions';
+import type { Undelivered } from '../_lib/emails';
+import { people } from '../_lib/format';
+
+const REFRESH_MS = 3000;
+/** A batch ends inside a minute. After that, what isn't sent needs "Send again". */
+const MAX_REFRESHES = 20;
+
+/** For admins: who has a released decision and no email about it. */
+export function EmailNotice({
+  undelivered: { sending, notSent, unknown },
+  isEmailSetUp,
+}: {
+  undelivered: Undelivered;
+  isEmailSetUp: boolean;
+}) {
+  const router = useRouter();
+  const [refreshes, setRefreshes] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  // Emails go out after a release has answered, so look again until they have.
+  const isWaiting = sending > 0 && refreshes < MAX_REFRESHES;
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setTimeout(() => {
+      setRefreshes((count) => count + 1);
+      router.refresh();
+    }, REFRESH_MS);
+    return () => clearTimeout(timer);
+  }, [isWaiting, refreshes, router]);
+
+  const stuck = notSent + (isWaiting ? 0 : sending);
+  if (!isWaiting && stuck === 0 && unknown.length === 0 && !message) {
+    return null;
+  }
+
+  const resend = () => {
+    startTransition(async () => {
+      setMessage(null);
+      try {
+        const result = await resendAction();
+        setRefreshes(0);
+        setMessage(
+          !result
+            ? 'No cycle is current, so nothing was sent.'
+            : result.requeued === 0
+              ? 'There was nothing left to send.'
+              : `Sending ${result.requeued === 1 ? '1 email' : `${result.requeued} emails`} now.`,
+        );
+      } catch {
+        setMessage('That did not work. Check your connection and try again.');
+      }
+    });
+  };
+
+  return (
+    <div className="rv-notice mb-5 space-y-2" aria-live="polite">
+      {isWaiting ? (
+        <p>
+          {sending === 1 ? '1 email is' : `${sending} emails are`} on the way.
+          This page updates by itself.
+        </p>
+      ) : null}
+      {stuck > 0 ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p>
+            <strong>
+              {people(stuck)} {stuck === 1 ? 'hasn’t' : 'haven’t'} been emailed
+            </strong>{' '}
+            about their released decision. They can still see it when they sign
+            in.
+            {isEmailSetUp ? null : ' Email is not set up on this site yet.'}
+          </p>
+          {isEmailSetUp ? (
+            <button
+              type="button"
+              className="rv-button"
+              disabled={isPending}
+              onClick={resend}
+            >
+              {isPending ? 'Sending' : 'Send again'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {unknown.length > 0 ? (
+        <p>
+          We can’t tell if{' '}
+          {unknown.length === 1 ? 'this email' : 'these emails'} arrived, so
+          “Send again” leaves {unknown.length === 1 ? 'it' : 'them'} out. Open{' '}
+          {unknown.length === 1 ? 'the applicant' : 'each applicant'} to decide:{' '}
+          {unknown.map(({ id, name }, index) => (
+            <span key={id}>
+              {index > 0 ? ', ' : null}
+              <Link href={`/review/${id}`} className="ap-link">
+                {name}
+              </Link>
+            </span>
+          ))}
+          .
+        </p>
+      ) : null}
+      {message ? <p>{message}</p> : null}
+    </div>
+  );
+}

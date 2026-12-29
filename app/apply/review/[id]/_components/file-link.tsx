@@ -1,0 +1,34 @@
+import type { FileInfo } from '@/lib/portal/data/shared';
+import { UPLOAD_TYPES } from '@/lib/portal/types';
+
+import { formatSize } from '../../_lib/format';
+
+/** Browsers show a PDF; a Word file can only be downloaded. */
+export function isPdf(file: FileInfo): boolean {
+  return file.contentType === UPLOAD_TYPES.pdf;
+}
+
+export function fileUrl(file: FileInfo): string {
+  return `/api/portal/files/${file.id}`;
+}
+
+export function FileLink({ file }: { file: FileInfo }) {
+  const pdf = isPdf(file);
+  return (
+    <a
+      href={fileUrl(file)}
+      {...(pdf
+        ? { target: '_blank', rel: 'noopener' }
+        : { download: file.filename })}
+      className="ap-link wrap-anywhere"
+    >
+      {file.filename}
+      <span className="sr-only">
+        {pdf ? ' (opens in a new tab)' : ' (downloads)'}
+      </span>
+      <span className="rv-small ap-muted ml-2 inline-block no-underline">
+        {pdf ? 'PDF' : 'Word'}, {formatSize(file.size)}
+      </span>
+    </a>
+  );
+}

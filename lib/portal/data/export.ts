@@ -36,8 +36,9 @@ function answerText(
 
 /**
  * Every submitted application of one cycle but the officer's own, one row each,
- * as CSV. Columns are
- * the questions people were asked, so ones since deleted in Sanity still show.
+ * as CSV. Columns are the questions people were asked, so ones since deleted in
+ * Sanity still show. Like the pages, it leaves out an average the officer hasn't
+ * scored toward yet; an admin gets them all.
  */
 export async function exportApplications(
   viewer: Viewer,
@@ -103,8 +104,11 @@ export async function exportApplications(
         item.stage,
         item.releasedStage,
         ...REVIEW_ROUNDS.map((round) => {
-          const { average } = item.rounds[round];
-          return average === null ? null : Math.round(average * 100) / 100;
+          const { average, myScore } = item.rounds[round];
+          if (average === null) return null;
+          return myScore === null && viewer.officer !== 'admin'
+            ? 'Hidden until you score'
+            : Math.round(average * 100) / 100;
         }),
         ...[...labels.keys()].map((key) =>
           answerText(

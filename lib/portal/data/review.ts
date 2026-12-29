@@ -81,6 +81,8 @@ export type RoundSummary = {
   reviews: number;
   /** The viewer has a review in this round. */
   mine: boolean;
+  /** The viewer's own score. Until they have one, pages hide the others'. */
+  myScore: number | null;
 };
 
 export type ApplicationListItem = {
@@ -148,7 +150,7 @@ function emptyRounds(): Record<ReviewRound, RoundSummary> {
   return Object.fromEntries(
     REVIEW_ROUNDS.map((round) => [
       round,
-      { average: null, scores: 0, reviews: 0, mine: false },
+      { average: null, scores: 0, reviews: 0, mine: false, myScore: null },
     ]),
   ) as Record<ReviewRound, RoundSummary>;
 }
@@ -188,6 +190,9 @@ async function selectItems(
       scores: count(portalReview.score),
       reviews: count(),
       mine: sql<boolean>`bool_or(${portalReview.reviewerEmail} = ${viewer.email})`,
+      myScore: sql<
+        number | null
+      >`(max(${portalReview.score}) filter (where ${portalReview.reviewerEmail} = ${viewer.email}))::int`,
     })
     .from(portalReview)
     .innerJoin(

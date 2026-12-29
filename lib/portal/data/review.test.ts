@@ -157,6 +157,7 @@ describe('reading', () => {
       scores: 2,
       reviews: 2,
       mine: true,
+      myScore: 4,
     });
     expect(byScore[1]?.rounds.application.average).toBeNull();
 
@@ -634,5 +635,20 @@ describe('export', () => {
     expect(csv).toContain(`"'=HYPERLINK(""https://example.com"",""x"")"`);
     expect(csv).toContain(`"'+label"`);
     expect(csv).not.toMatch(/(^|,)"?[=+@-]/m);
+  });
+
+  it('leaves out an average until the officer has scored too', async () => {
+    const cycle = makeCycle();
+    const { id } = await submitted(cycle);
+    const review = { applicationId: id, round: 'application' } as const;
+    await saveReview(admin, { ...review, score: 2, notes: '' });
+    await saveReview(reviewer, { ...review, score: null, notes: 'later' });
+    const cells = async (viewer: Viewer) =>
+      (await exportApplications(viewer, cycle.id)).split('\r\n')[1];
+    expect(await cells(reviewer)).toContain('Hidden until you score');
+    await saveReview(reviewer, { ...review, score: 5, notes: '' });
+    expect(await cells(reviewer)).toContain('3.5');
+    const other = await makeViewer(db, 'admin');
+    expect(await cells(other)).toContain('3.5');
   });
 });

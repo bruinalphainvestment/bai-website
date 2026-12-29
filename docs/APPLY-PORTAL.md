@@ -24,6 +24,7 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 | `/privacy`           | anyone    | What is collected and who sees it (Google sign-in requires it) |
 | `/review`            | officers  | Applicant list, filters, CSV                                   |
 | `/review/[id]`       | officers  | Answers, resume, scores, notes, stage                          |
+| `/review/release`    | admins    | Shows applicants their stage and emails them                   |
 | `/review/officers`   | admins    | Who may review                                                 |
 | `/api/auth/*`        |           | Sign-in (better-auth, Google)                                  |
 | `/api/portal/files`  | signed in | Upload; `/api/portal/files/[id]` serves one file               |
