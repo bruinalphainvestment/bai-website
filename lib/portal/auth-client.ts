@@ -18,8 +18,12 @@ export async function signInWithGoogle(next = '/form'): Promise<boolean> {
   return !error;
 }
 
-/** Signs out, then loads the landing page fresh so no private data stays on screen. */
-export async function signOut(): Promise<void> {
-  await client.signOut();
-  window.location.assign('/');
+/** Ends the session. False when it could not, so the person is still signed in. */
+export async function endSession(): Promise<boolean> {
+  try {
+    const { error } = await client.signOut();
+    return !error;
+  } catch {
+    return false;
+  }
 }

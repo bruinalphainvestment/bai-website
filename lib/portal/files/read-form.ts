@@ -1,4 +1,4 @@
-/** Room for the multipart boundaries and the two short text fields. */
+/** Room for the multipart boundaries and the short text fields. */
 const FORM_OVERHEAD_BYTES = 16 * 1024;
 
 /**

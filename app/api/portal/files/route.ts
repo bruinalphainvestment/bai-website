@@ -16,8 +16,10 @@ const REFUSALS: Record<Refusal, [status: number, message: string]> = {
 };
 
 /**
- * Upload one file. Form fields: `file`, `cycleId`, `questionKey`. Answers with
- * `{ file: FileInfo }`, whose id goes into the draft, or `{ error }` to show.
+ * Upload one file. Form fields: `account`, `cycleId`, `questionKey`, `file`.
+ * Answers with `{ file: FileInfo }`, whose id goes into the draft, or `{ error }`
+ * to show. Status 409 with the error `account` means someone else has signed in
+ * since the page loaded: the file must not land in their application.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!isSameOrigin(request)) return jsonError(403, 'Not allowed.');
@@ -27,6 +29,7 @@ export async function POST(request: Request): Promise<Response> {
   const form = await readLimitedForm(request, MAX_UPLOAD_BYTES);
   if (form === 'too-large') return jsonError(413, TOO_LARGE);
   const file = form?.get('file');
+  const account = form?.get('account');
   const cycleId = form?.get('cycleId');
   const questionKey = form?.get('questionKey');
   if (
@@ -36,6 +39,7 @@ export async function POST(request: Request): Promise<Response> {
   ) {
     return jsonError(400, 'Choose a file to upload.');
   }
+  if (account !== viewer.userId) return jsonError(409, 'account');
   if (file.size > MAX_UPLOAD_BYTES) return jsonError(413, TOO_LARGE);
 
   const cycle = await loadCycle(cycleId, { fresh: true });

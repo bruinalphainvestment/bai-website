@@ -41,6 +41,7 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 7. An email is recorded before it is sent. A resubmission or a bulk resend never sends one twice; a new release always sends one. An email that may have arrived shows as `unknown`, and only an admin's retry of that one email sends it again.
 8. An officer can't see, score, move, release or export their **own** application. To them it looks like it doesn't exist, though they still have `/status` like any applicant.
 9. A database error is thrown on without the query's values (`lib/portal/db/safe.ts`), because Next prints what nobody catches. Reach the database only through `getDb()`.
+10. Every write from an open page names the account the page was made for, and is refused when someone else has signed in since. Sessions keep no IP address or browser.
 
 ## Working on it
 

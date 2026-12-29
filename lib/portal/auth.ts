@@ -78,6 +78,12 @@ export function createAuth(db: Db) {
             testAuth ? { data: { emailVerified: true } } : undefined,
         },
       },
+      session: {
+        create: {
+          // Nothing reads them, so where someone signs in from isn't kept.
+          before: async () => ({ data: { ipAddress: null, userAgent: null } }),
+        },
+      },
       account: {
         create: {
           // The portal never calls Google again, so it keeps no tokens.

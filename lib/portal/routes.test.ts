@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { GET as exportCsv } from '@/app/api/portal/export/route';
@@ -8,7 +9,7 @@ import { getAuth } from './auth';
 import { getMine, saveDraft, submit } from './data/applications';
 import { MAX_FILES_PER_USER } from './data/files';
 import type { Db } from './db';
-import { portalFile, portalOfficer } from './db/schema';
+import { portalFile, portalOfficer, session } from './db/schema';
 import {
   closed,
   DOCX,
@@ -60,7 +61,12 @@ async function signUp(officer?: OfficerRole) {
   const response = await auth.handler(
     new Request(`${ORIGIN}/api/auth/sign-up/email`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: ORIGIN,
+        'User-Agent': 'A browser',
+        'X-Forwarded-For': '203.0.113.7',
+      },
       body: JSON.stringify({ name: 'Test', email, password: 'long password' }),
     }),
   );
@@ -74,6 +80,8 @@ async function signUp(officer?: OfficerRole) {
 }
 
 type Upload = {
+  /** Who the page is for. Whoever is signed in, unless a test says otherwise. */
+  account?: string;
   cookie?: string;
   cycleId: string;
   questionKey?: string;
@@ -83,9 +91,11 @@ type Upload = {
   origin?: string;
 };
 
-function upload(input: Upload) {
+async function upload(input: Upload) {
   const { cookie = '', origin = ORIGIN, bytes = PDF } = input;
+  const viewer = await viewerFromHeaders(new Headers({ cookie }));
   const form = new FormData();
+  form.set('account', input.account ?? viewer?.userId ?? '');
   form.set('cycleId', input.cycleId);
   form.set('questionKey', input.questionKey ?? 'resume');
   form.set(
@@ -116,7 +126,32 @@ function read(id: string, cookie = '') {
   );
 }
 
+describe('signing in', () => {
+  it('keeps no address or browser of the person', async () => {
+    const { viewer } = await signUp();
+    const rows = await db
+      .select({ ip: session.ipAddress, browser: session.userAgent })
+      .from(session)
+      .where(eq(session.userId, viewer.userId));
+    expect(rows).toEqual([{ ip: null, browser: null }]);
+  });
+});
+
 describe('uploading', () => {
+  it('refuses a page that belongs to someone who has since signed out', async () => {
+    const { id: cycleId } = newCycle();
+    const before = await signUp();
+    const now = await signUp();
+    const response = await upload({
+      cycleId,
+      cookie: now.cookie,
+      account: before.viewer.userId,
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'account' });
+    expect(await getMine(now.viewer, cycleId)).toBeNull();
+  });
+
   it('needs a session and the same origin', async () => {
     const { id: cycleId } = newCycle();
     expect((await upload({ cycleId })).status).toBe(401);
