@@ -76,7 +76,7 @@ Browsers never keep a file (`no-store`), because applicants use shared computers
 ## Working on it
 
 - `bun run dev:portal` runs it at `http://apply.localhost:3000` with a database in `.portal-dev/`, sign-in by email and password, and a sample cycle. `PORTAL_FIXTURE=upcoming|open|closed` picks its state. These switches work only at a localhost address, never on Vercel.
-- `bun run test` runs the unit tests against an in-memory Postgres. `bunx playwright test -c playwright.portal.config.ts` runs the browser tests.
+- `bun run test` runs the unit tests against an in-memory Postgres. `bunx playwright test -c playwright.portal.config.ts` runs the browser tests; with `PORTAL_E2E_BROWSER=webkit` they run in Safari's engine.
 - After changing `lib/portal/db/schema.ts`: `bunx drizzle-kit generate`, commit the new file in `drizzle/`, then run `bun run portal:migrate` with the production `DATABASE_URL_UNPOOLED` before deploying.
 - Page views may use the cached copy of the cycle. The form's own requests use `loadCurrentCycle()`, which shares a fresh read (`{ fresh: 'shared' }`). Anything that sends emails uses `loadCurrentCycle({ fresh: true })`, or `loadCycle(id, { fresh: true })` for an older cycle, so that it never sends old wording.
 - `bun run portal:delete-person -- --email <email>` deletes one person's data when they ask. The procedure is in [HANDOFF.md](./HANDOFF.md#deleting-someones-application-data).

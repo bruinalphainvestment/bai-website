@@ -107,7 +107,11 @@ async function addOfficer(page: Page, { name, email }: Account): Promise<void> {
 const pageErrors: string[] = [];
 async function open(person: Person, path: string): Promise<Page> {
   const page = await person.context.newPage();
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('pageerror', ({ message }) => {
+    // Safari's engine reports each request that a new page cancels.
+    if (/_rsc=\S* due to access control checks/.test(message)) return;
+    pageErrors.push(message);
+  });
   await page.goto(path);
   return page;
 }
@@ -537,7 +541,12 @@ test('saves notes that were left behind when the session ended', async ({
 
 test('shows what was typed when a reload overtakes the save', async ({
   browser,
+  browserName,
 }) => {
+  test.skip(
+    browserName === 'webkit',
+    'Playwright can’t hold back an old page’s requests in Safari’s engine.',
+  );
   const applicant = await apply(browser, unique('Quin '));
   const path = `/review/${applicant.applicationId}`;
   const page = await openReview(dana, applicant);
