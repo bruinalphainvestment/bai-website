@@ -161,6 +161,9 @@ class Run {
     let isOut = await tab.signOut();
     if (isOut) {
       // They weren't asked, so the check finds anything that is lost.
+      if (this.unanswered.has(page)) {
+        throw new Error(`${page} signed out in the middle of a submit`);
+      }
       this.log.push(`  ${page || 'no page'}: signed out`);
     } else if (this.random.chance(0.5)) {
       isOut = await tab.signOut(true);
@@ -256,11 +259,7 @@ class Run {
     const { answers, submission } = store.getState();
     if (!submission) return 'has nothing to go back to';
     for (const key of Object.keys(answers)) {
-      this.forget(
-        key,
-        wordsIn(answers, key),
-        wordsIn(submission.answers, key),
-      );
+      this.forget(key, wordsIn(answers, key), wordsIn(submission.answers, key));
     }
     store.discardChanges();
     return 'goes back to what was submitted';
@@ -504,19 +503,23 @@ class Run {
   }
 }
 
-test('keeps every promise, whatever happens in whatever order', async () => {
-  const seeds =
-    ONLY === null ? Array.from({ length: RUNS }, (_, i) => i) : [ONLY];
-  for (const seed of seeds) {
-    const run = new Run(seed);
-    try {
-      await run.play();
-    } catch (error) {
-      if (ONLY !== null) console.log(run.log.join('\n'));
-      throw new Error(`Seed ${seed}: ${(error as Error).message}`, {
-        cause: error,
-      });
+test(
+  'keeps every promise, whatever happens in whatever order',
+  async () => {
+    const seeds =
+      ONLY === null ? Array.from({ length: RUNS }, (_, i) => i) : [ONLY];
+    for (const seed of seeds) {
+      const run = new Run(seed);
+      try {
+        await run.play();
+      } catch (error) {
+        if (ONLY !== null) console.log(run.log.join('\n'));
+        throw new Error(`Seed ${seed}: ${(error as Error).message}`, {
+          cause: error,
+        });
+      }
+      vi.clearAllTimers();
     }
-    vi.clearAllTimers();
-  }
-}, 30_000 + RUNS * 50);
+  },
+  30_000 + RUNS * 50,
+);

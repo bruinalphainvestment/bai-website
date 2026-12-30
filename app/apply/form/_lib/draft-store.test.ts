@@ -414,6 +414,17 @@ test('leaves the copy alone until the page is really there', async () => {
   expect(server.now.answers).toEqual({ name: 'Only in this tab' });
 });
 
+test('signing out waits for a submit that is waiting for its turn', async () => {
+  server.change({ name: 'Ada' });
+  // Everything is saved, but the first look at the server is slow.
+  fates(tab, { latest: { arrivesIn: 250, answeredIn: 250 } });
+  const store = tab.open();
+  const outcome = store.submit();
+  expect(await signOut()).toBe(true);
+  expect(await outcome).toBe('submitted');
+  expect(server.now.submitted).toEqual({ name: 'Ada' });
+});
+
 async function signOut(): Promise<boolean> {
   const out = tab.signOut();
   await pass(1_000);

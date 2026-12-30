@@ -121,6 +121,8 @@ export class DraftStore {
   private readonly uploads: Uploads;
   private mergedIn = false;
   private submitting = false;
+  /** The submit that is under way, for signing out to wait for. */
+  private submitRun: Promise<SubmitOutcome> | null = null;
 
   // What is known about the server.
   private base: Snapshot;
@@ -253,15 +255,13 @@ export class DraftStore {
     const { theirs, answers } = this;
     // There is nothing to decide once nothing can be saved.
     if (!theirs || this.block === 'closed') return null;
-    return mergeAnswers(
-      this.base.answers,
-      answers,
-      theirs.answers,
-    ).clashes.map((key) => ({
-      key,
-      mine: answers[key],
-      theirs: theirs.answers[key],
-    }));
+    return mergeAnswers(this.base.answers, answers, theirs.answers).clashes.map(
+      (key) => ({
+        key,
+        mine: answers[key],
+        theirs: theirs.answers[key],
+      }),
+    );
   }
 
   private errors(): FieldErrors {
@@ -460,8 +460,13 @@ export class DraftStore {
     this.leaving = false;
   }
 
-  /** Saves everything, for signing out. False when something still isn't. */
+  /**
+   * Saves everything, for signing out. False when something still isn't, or
+   * when a submit that was under way didn't get there.
+   */
   finish = async (): Promise<boolean> => {
+    const outcome = await this.submitRun;
+    if (outcome !== null && outcome !== 'submitted') return false;
     // More than once, as one save can bring news that calls for another.
     for (let tries = 0; tries < 3 && this.isUnsaved(); tries += 1) {
       await this.flush();
@@ -678,8 +683,7 @@ export class DraftStore {
       this.formChanged =
         reason === 'formChanged' || reply.formId !== this.source.formId;
     }
-    const isOver =
-      reason === 'closed' || ('isOpen' in reply && !reply.isOpen);
+    const isOver = reason === 'closed' || ('isOpen' in reply && !reply.isOpen);
     this.block =
       reason === 'signedOut' || reason === 'account' || reason === 'missing'
         ? reason
@@ -815,6 +819,14 @@ export class DraftStore {
    */
   submit = async (): Promise<SubmitOutcome> => {
     if (this.uploads.isBusy) return 'uploading';
+    const run = this.trySubmit();
+    this.submitRun = run;
+    const outcome = await run;
+    if (this.submitRun === run) this.submitRun = null;
+    return outcome;
+  };
+
+  private async trySubmit(): Promise<SubmitOutcome> {
     const seen = this.answers;
     const edits = this.outsideEdits;
     this.submitting = true;
@@ -827,7 +839,7 @@ export class DraftStore {
     this.submitting = false;
     this.publish();
     return outcome === 'again' || outcome === null ? 'unreachable' : outcome;
-  };
+  }
 
   private async sendSubmit(
     seen: Answers,
