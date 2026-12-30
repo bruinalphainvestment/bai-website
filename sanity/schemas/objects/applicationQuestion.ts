@@ -91,6 +91,14 @@ export const applicationQuestion = defineType({
       description: 'When on, applicants cannot submit without an answer.',
     }),
     defineField({
+      name: 'showInList',
+      title: 'Show to Officers Beside the Name',
+      type: 'boolean',
+      initialValue: false,
+      description:
+        'For short answers officers look for first, such as year and major. Two or three at most.',
+    }),
+    defineField({
       name: 'help',
       title: 'Help Text',
       type: 'text',

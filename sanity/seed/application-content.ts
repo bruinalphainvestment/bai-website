@@ -18,6 +18,7 @@ type QuestionSettings = {
   minWords?: number;
   maxWords?: number;
   scale?: { min: number; max: number };
+  showInList?: boolean;
 };
 
 function question(
@@ -56,8 +57,11 @@ export const applicationCycleDoc = {
       question('email', 'email', 'What is your UCLA email?'),
       question('grade', 'singleChoice', 'What grade level are you?', {
         options: ['Freshman', 'Sophomore', 'Junior', 'Senior'],
+        showInList: true,
       }),
-      question('majors', 'shortText', 'What are your major(s) / minor(s)?'),
+      question('majors', 'shortText', 'What are your major(s) / minor(s)?', {
+        showInList: true,
+      }),
       question('resume', 'file', 'Upload your resume'),
       question('linkedin', 'url', 'LinkedIn Profile URL', { required: false }),
     ]),

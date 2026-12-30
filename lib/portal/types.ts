@@ -47,6 +47,8 @@ export type Question = {
     minLabel: string | null;
     maxLabel: string | null;
   } | null;
+  /** Officers see the answer beside the name. Nothing changes for applicants. */
+  showInList?: true;
 };
 
 export type FormSection = {

@@ -116,6 +116,7 @@ function normalizeQuestion(value: unknown): Question | null {
     minWords,
     maxWords,
     scale,
+    ...(raw.showInList === true ? { showInList: true as const } : {}),
   };
 }
 

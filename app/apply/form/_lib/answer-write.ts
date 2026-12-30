@@ -26,10 +26,17 @@ export type WriteBody = {
   after?: { answers: Record<string, unknown>; isRequired: boolean };
 };
 
-/** Changes when the questions do, so an open page can tell that it is out of date. */
+/**
+ * Changes when the questions do, so an open page can tell that it is out of date.
+ * What officers see beside a name is not part of the question.
+ */
 export function formIdOf(sections: FormSection[]): string {
   return createHash('sha256')
-    .update(JSON.stringify(sections))
+    .update(
+      JSON.stringify(sections, (key, value: unknown) =>
+        key === 'showInList' ? undefined : value,
+      ),
+    )
     .digest('base64url')
     .slice(0, 16);
 }
