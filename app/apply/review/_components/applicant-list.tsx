@@ -23,6 +23,7 @@ import {
   filtersToSearch,
   isReleased,
   parseFilters,
+  queryToHash,
   ROUND_LABELS,
   selectItems,
   SORTS,
@@ -33,6 +34,7 @@ import {
 } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
 import { getStoredScores, hasUnsaved } from '../_lib/review-store';
+import { replaceAddress, useSearchText } from '../_lib/search-text';
 import { useUnsaved } from './use-unsaved';
 
 const SORT_LABELS: Record<Sort, string> = {
@@ -56,9 +58,8 @@ type Props = {
  */
 export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
   const router = useRouter();
-  const urlFilters = parseFilters(new URLSearchParams(useSearchParams()));
-  const [query, setQuery] = useQuery(urlFilters);
-  const filters: Filters = { ...urlFilters, query };
+  const filters = parseFilters(new URLSearchParams(useSearchParams()));
+  const [query, setQuery] = useQuery();
 
   // Back can show a copy of this page from before a score was saved.
   const isUnsaved = useUnsaved();
@@ -83,15 +84,16 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
   const { shown, counts } = useMemo(() => {
     const current = parseFilters(new URLSearchParams(search));
     return {
-      shown: selectItems(items, current),
-      counts: countStages(items, current),
+      shown: selectItems(items, current, query),
+      counts: countStages(items, current, query),
     };
-  }, [items, search]);
+  }, [items, search, query]);
 
-  const change = (patch: Partial<Filters>) => {
-    const next = filtersToSearch({ ...filters, ...patch });
-    window.history.replaceState(null, '', `/review${next}`);
-  };
+  /** What follows the path in a link that keeps the filters and the search. */
+  const linkWith = (patch: Partial<Filters>) =>
+    filtersToSearch({ ...filters, ...patch }) + queryToHash(query);
+  const change = (patch: Partial<Filters>) =>
+    replaceAddress(`/review${linkWith(patch)}`);
   const isFiltered = Boolean(query.trim() || filters.stage || filters.todo);
   const hasHidden = items.some((item) =>
     REVIEW_ROUNDS.some((round) => item.rounds[round].isHidden),
@@ -163,7 +165,7 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
         {[null, ...STAGES].map((stage) => (
           <Link
             key={stage ?? 'all'}
-            href={`/review${filtersToSearch({ ...filters, stage })}`}
+            href={`/review${linkWith({ stage })}`}
             aria-current={filters.stage === stage ? 'true' : undefined}
             onNavigate={(event) => {
               event.preventDefault();
@@ -202,7 +204,7 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
         {hasHidden ? <p>You see an average once you have scored too.</p> : null}
         {isAdmin && (hasHidden || filters.showAverages) ? (
           <Link
-            href={`/review${filtersToSearch({ ...filters, showAverages: !filters.showAverages })}`}
+            href={`/review${linkWith({ showAverages: !filters.showAverages })}`}
             replace
             scroll={false}
             className="rv-link"
@@ -226,8 +228,8 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
               type="button"
               className="rv-link"
               onClick={() => {
+                change({ stage: null, todo: null });
                 setQuery('');
-                change({ query: '', stage: null, todo: null });
               }}
             >
               Show all applicants
@@ -238,7 +240,7 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
         <Table
           items={shown}
           sort={filters.sort}
-          search={search}
+          search={linkWith({})}
           stageLabels={stageLabels}
           onSort={(sort) => change({ sort })}
         />
@@ -248,8 +250,8 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
 }
 
 /** What is typed, written to the URL after a pause. */
-function useQuery(urlFilters: Filters): [string, (query: string) => void] {
-  const urlQuery = urlFilters.query;
+function useQuery(): [string, (query: string) => void] {
+  const urlQuery = useSearchText();
   const [state, setState] = useState({
     query: urlQuery,
     written: urlQuery,
@@ -275,12 +277,7 @@ function useQuery(urlFilters: Filters): [string, (query: string) => void] {
     timer.current = setTimeout(() => {
       const written = query.trim();
       setState((current) => ({ ...current, written }));
-      const filters = parseFilters(new URLSearchParams(window.location.search));
-      window.history.replaceState(
-        null,
-        '',
-        `/review${filtersToSearch({ ...filters, query })}`,
-      );
+      replaceAddress(`/review${window.location.search}${queryToHash(query)}`);
     }, QUERY_DELAY_MS);
   };
   return [state.query, setQuery];

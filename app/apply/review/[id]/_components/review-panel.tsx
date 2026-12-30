@@ -9,7 +9,7 @@ import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 import { useAttention, useUnsaved } from '../../_components/use-unsaved';
 import { MAX_NOTES } from '../../_lib/draft';
 import { formatAverage, formatTime } from '../../_lib/format';
-import { ROUND_LABELS } from '../../_lib/list';
+import { queryToHash, ROUND_LABELS } from '../../_lib/list';
 import type { OtherReview, RoundReviews } from '../../_lib/load';
 import {
   acknowledgeMerge,
@@ -18,6 +18,7 @@ import {
   type ReviewEntry,
   type ReviewTarget,
 } from '../../_lib/review-store';
+import { useSearchText } from '../../_lib/search-text';
 import { isLeaving, isShortcut } from '../../_lib/shortcuts';
 import { useReview } from './use-review';
 
@@ -302,6 +303,7 @@ function Others({
   isAdmin: boolean;
 }) {
   const searchParams = useSearchParams();
+  const query = useSearchText();
   const officers = othersCount === 1 ? '1 officer' : `${othersCount} officers`;
 
   if (others === null) {
@@ -317,7 +319,7 @@ function Others({
         </p>
         {isAdmin ? (
           <Link
-            href={`?${params}`}
+            href={`?${params}${queryToHash(query)}`}
             replace
             scroll={false}
             prefetch={false}

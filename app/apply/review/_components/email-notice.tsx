@@ -6,14 +6,13 @@ import { useEffect, useState, useTransition } from 'react';
 
 import { resendAction } from '../actions';
 import type { Undelivered } from '../_lib/emails';
-import { people } from '../_lib/format';
 import { hasUnsaved } from '../_lib/review-store';
 
 const REFRESH_MS = 3000;
 /** A batch ends inside a minute. After that, what isn't sent needs "Send again". */
 const MAX_REFRESHES = 20;
 
-/** For admins: who has a released decision and no email about it. */
+/** For admins: which emails to applicants didn't go out. */
 export function EmailNotice({
   undelivered: { sending, notSent, unknown },
   isEmailSetUp,
@@ -34,7 +33,7 @@ export function EmailNotice({
     if (isSending) setRefreshes(0);
   }
 
-  // Emails go out after a release has answered, so look again until they have.
+  // Emails go out after a submit or release has answered, so look until they have.
   const isWaiting = isSending && refreshes < MAX_REFRESHES;
   useEffect(() => {
     if (!isWaiting) return;
@@ -83,10 +82,12 @@ export function EmailNotice({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p>
             <strong>
-              {people(stuck)} {stuck === 1 ? 'hasn’t' : 'haven’t'} been emailed
+              {stuck === 1
+                ? '1 email to an applicant hasn’t gone out.'
+                : `${stuck} emails to applicants haven’t gone out.`}
             </strong>{' '}
-            about their released decision. They can still see it when they sign
-            in.
+            These say that an application arrived, or that there is news about
+            it. Applicants can still see both when they sign in.
             {isEmailSetUp ? null : ' Email is not set up on this site yet.'}
           </p>
           {isEmailSetUp ? (
@@ -103,10 +104,9 @@ export function EmailNotice({
       ) : null}
       {unknown.length > 0 ? (
         <p>
-          We can’t tell if{' '}
-          {unknown.length === 1 ? 'this email' : 'these emails'} arrived, so
-          “Send again” leaves {unknown.length === 1 ? 'it' : 'them'} out. Open{' '}
-          {unknown.length === 1 ? 'the applicant' : 'each applicant'} to decide:{' '}
+          {unknown.length === 1
+            ? 'We can’t tell if an email to this applicant arrived, so “Send again” leaves it out. Open the applicant to decide: '
+            : 'We can’t tell if emails to these applicants arrived, so “Send again” leaves them out. Open each applicant to decide: '}
           {unknown.map(({ id, name }, index) => (
             <span key={id}>
               {index > 0 ? ', ' : null}

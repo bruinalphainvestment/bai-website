@@ -13,12 +13,14 @@ import {
 import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
 import { useUnsaved } from '../../_components/use-unsaved';
+import { queryToHash } from '../../_lib/list';
 import type { RoundReviews } from '../../_lib/load';
 import {
   findMissedSave,
   hasUnsaved,
   showOnScreen,
 } from '../../_lib/review-store';
+import { readSearchText, replaceAddress } from '../../_lib/search-text';
 import { watchLeaving } from '../../_lib/shortcuts';
 import { onShowRound } from '../../_lib/show-round';
 import { ReviewPanel } from './review-panel';
@@ -80,7 +82,7 @@ export function Workspace({
     const params = new URLSearchParams(window.location.search);
     params.set('round', next);
     params.delete('reveal');
-    window.history.replaceState(null, '', `?${params}`);
+    replaceAddress(`?${params}${queryToHash(readSearchText())}`);
   }, []);
   useEffect(
     () =>

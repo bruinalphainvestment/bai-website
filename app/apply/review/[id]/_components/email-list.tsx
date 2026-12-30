@@ -26,7 +26,8 @@ function describe({ status, sentAt }: Email): string {
     case 'sending':
       return 'On its way. Reload in a minute to check.';
     case 'failed':
-      return 'Not sent: the mail service refused it.';
+      // Refused by the mail service, or never tried.
+      return 'It did not go out. An admin can send it again.';
     case 'unknown':
       return 'We can’t tell if it arrived. Sending again may deliver it twice.';
     case 'skipped':

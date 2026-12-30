@@ -1,33 +1,34 @@
 import type { ListItem } from './list';
 
-/** Released applicants, by what happened to the email that tells them. */
+/**
+ * The emails applicants should have by now: that their application arrived, and
+ * that there is news about the stage they were released to.
+ */
 export type Undelivered = {
-  /** On the way, or stuck there. */
+  /** On the way. The server says `failed` once that takes too long. */
   sending: number;
   /** Known not to have gone out. */
   notSent: number;
-  /** May have arrived, so a person decides whether to send another. */
+  /** Applicants with one that may have arrived, so a person decides about it. */
   unknown: { id: string; name: string }[];
 };
 
 export function findUndelivered(items: ListItem[]): Undelivered {
-  const result: Undelivered = { sending: 0, notSent: 0, unknown: [] };
-  for (const { id, name, updateEmail } of items) {
-    switch (updateEmail?.status) {
-      case 'queued':
-      case 'sending':
-        result.sending += 1;
-        break;
-      case 'failed':
-      case 'skipped':
-        result.notSent += 1;
-        break;
-      case 'unknown':
-        result.unknown.push({ id, name });
-        break;
-      default:
-        break;
-    }
-  }
-  return result;
+  const statuses = items.flatMap(({ receivedEmail, updateEmail }) => [
+    receivedEmail?.status,
+    updateEmail?.status,
+  ]);
+  const count = (...wanted: typeof statuses) =>
+    statuses.filter((status) => status && wanted.includes(status)).length;
+  return {
+    sending: count('queued', 'sending'),
+    notSent: count('failed', 'skipped'),
+    unknown: items
+      .filter(
+        ({ receivedEmail, updateEmail }) =>
+          receivedEmail?.status === 'unknown' ||
+          updateEmail?.status === 'unknown',
+      )
+      .map(({ id, name }) => ({ id, name })),
+  };
 }

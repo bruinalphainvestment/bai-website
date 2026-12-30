@@ -1,10 +1,10 @@
 /**
  * The order of the list as the officer left it. Scoring someone re-sorts the
  * list, so "next" follows this copy, or it would lead somewhere unexpected.
- * It holds ids only, and is gone when the tab closes.
+ * It stays in this tab, and is gone when the tab closes or the officer signs out.
  */
 type ListOrder = {
-  /** The list's filters, as a query string. */
+  /** The list's filters and search text, as they are in its address. */
   search: string;
   ids: string[];
 };

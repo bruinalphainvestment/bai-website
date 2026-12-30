@@ -4,7 +4,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link, { useLinkStatus } from 'next/link';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
+import { queryToHash } from '../../_lib/list';
 import { freezeOrder, getOrder, subscribeToOrder } from '../../_lib/list-order';
+import { readSearchText, useSearchText } from '../../_lib/search-text';
 import { isShortcut } from '../../_lib/shortcuts';
 
 /** Set by Previous and Next, so the page they open can say whose it is. */
@@ -15,15 +17,19 @@ export function ApplicantBar({
   id,
   name,
   order,
-  search,
+  filters,
 }: {
   id: string;
   name: string;
-  /** The list as it is now. Empty when the applicant isn't in the current cycle. */
+  /**
+   * The list as it is now, whatever name was searched for: the server doesn't
+   * know. Empty when the applicant isn't in the current cycle.
+   */
   order: string[];
   /** The list's filters, as a query string. */
-  search: string;
+  filters: string;
 }) {
+  const search = filters + queryToHash(useSearchText());
   const nameRef = useRef<HTMLHeadingElement>(null);
   const previousRef = useRef<HTMLAnchorElement>(null);
   const nextRef = useRef<HTMLAnchorElement>(null);
@@ -38,11 +44,12 @@ export function ApplicantBar({
 
   // Opened by its address: from here on, the order is the one it has now.
   useEffect(() => {
-    // Not `frozen`, which is null in the first render after a reload.
-    if (order.length > 0 && !getOrder(search, id)) {
-      freezeOrder({ search, ids: order });
+    // Not `frozen` and `search`, which know nothing yet right after a reload.
+    const current = filters + queryToHash(readSearchText());
+    if (order.length > 0 && !getOrder(current, id)) {
+      freezeOrder({ search: current, ids: order });
     }
-  }, [id, order, search]);
+  }, [id, order, filters]);
 
   useEffect(() => {
     if (!shouldFocusName) return;

@@ -39,9 +39,8 @@ export function isReleased(item: Pick<ListItem, 'stage' | 'releasedStage'>) {
 export const SORTS = ['submitted', 'name', ...REVIEW_ROUNDS] as const;
 export type Sort = (typeof SORTS)[number];
 
+/** All but the searched name or email, which the server must not get. */
 export type Filters = {
-  /** Part of a name or email. */
-  query: string;
   stage: Stage | null;
   /** Only applicants this officer hasn't scored in this round. */
   todo: ReviewRound | null;
@@ -59,7 +58,6 @@ function oneOf<T extends string>(
 
 export function parseFilters(params: URLSearchParams): Filters {
   return {
-    query: (params.get('q') ?? '').slice(0, 200),
     stage: oneOf(STAGES, params.get('stage')),
     todo: oneOf(REVIEW_ROUNDS, params.get('todo')),
     sort: oneOf(SORTS, params.get('sort')) ?? 'submitted',
@@ -70,13 +68,25 @@ export function parseFilters(params: URLSearchParams): Filters {
 /** `?stage=applied`, or an empty string when nothing is filtered. */
 export function filtersToSearch(filters: Filters): string {
   const params = new URLSearchParams();
-  if (filters.query.trim()) params.set('q', filters.query.trim());
   if (filters.stage) params.set('stage', filters.stage);
   if (filters.todo) params.set('todo', filters.todo);
   if (filters.sort !== 'submitted') params.set('sort', filters.sort);
   if (filters.showAverages) params.set('averages', 'shown');
   const search = params.toString();
   return search && `?${search}`;
+}
+
+/** `#q=ann`, or an empty string. See `search-text.ts` for why it isn't a parameter. */
+export function queryToHash(query: string): string {
+  const text = query.trim();
+  return text && `#${new URLSearchParams({ q: text })}`;
+}
+
+export function queryFromHash(hash: string): string {
+  // Next writes the hash twice, `#q=ann#q=ann`, for a page it has cached. A `#`
+  // in the text itself is encoded.
+  const [, first] = hash.split('#');
+  return (new URLSearchParams(first).get('q') ?? '').slice(0, 200);
 }
 
 /** What a page gets as `searchParams`. A repeated parameter counts once. */
@@ -91,16 +101,20 @@ export function toParams(
   return params;
 }
 
-function matches(item: ListItem, filters: Omit<Filters, 'stage'>): boolean {
-  const query = filters.query.trim().toLowerCase();
+function matches(
+  item: ListItem,
+  { todo }: Pick<Filters, 'todo'>,
+  query: string,
+): boolean {
+  const text = query.trim().toLowerCase();
   if (
-    query &&
-    !item.name.toLowerCase().includes(query) &&
-    !item.email.toLowerCase().includes(query)
+    text &&
+    !item.name.toLowerCase().includes(text) &&
+    !item.email.toLowerCase().includes(text)
   ) {
     return false;
   }
-  return !filters.todo || item.rounds[filters.todo].myScore === null;
+  return !todo || item.rounds[todo].myScore === null;
 }
 
 function compare(a: ListItem, b: ListItem, sort: Sort): number {
@@ -115,11 +129,16 @@ function compare(a: ListItem, b: ListItem, sort: Sort): number {
   }
 }
 
-export function selectItems(items: ListItem[], filters: Filters): ListItem[] {
+/** `query` is part of a name or email. */
+export function selectItems(
+  items: ListItem[],
+  filters: Filters,
+  query = '',
+): ListItem[] {
   return items
     .filter(
       (item) =>
-        matches(item, filters) &&
+        matches(item, filters, query) &&
         (!filters.stage || item.stage === filters.stage),
     )
     .sort(
@@ -134,8 +153,9 @@ export function selectItems(items: ListItem[], filters: Filters): ListItem[] {
 export function countStages(
   items: ListItem[],
   filters: Filters,
+  query = '',
 ): { all: number; byStage: Record<Stage, number> } {
-  const matching = items.filter((item) => matches(item, filters));
+  const matching = items.filter((item) => matches(item, filters, query));
   const count = (stage: Stage) =>
     matching.filter((item) => item.stage === stage).length;
   return {
@@ -158,7 +178,6 @@ export function orderAround(
   const matching = new Set(selectItems(items, filters).map((item) => item.id));
   const ids = selectItems(items, {
     ...filters,
-    query: '',
     stage: null,
     todo: null,
   })

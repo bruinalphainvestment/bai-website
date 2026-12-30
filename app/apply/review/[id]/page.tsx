@@ -26,6 +26,9 @@ import { Workspace } from './_components/workspace';
 // No name in the title: titles end up in browser history and analytics.
 export const metadata: Metadata = { title: 'Applicant | Review' };
 
+/** "Send again" waits for the mail service. */
+export const maxDuration = 60;
+
 export default async function ApplicantPage({
   params,
   searchParams,
@@ -73,7 +76,7 @@ export default async function ApplicantPage({
         id={id}
         name={application.name}
         order={orderAround(items, filters, id)}
-        search={filtersToSearch(filters)}
+        filters={filtersToSearch(filters)}
       />
       <Workspace
         key={`workspace-${id}`}

@@ -225,7 +225,7 @@ test('only officers get in, and only admins release or manage officers', async (
   for (const path of ['/review/release', '/review/officers']) {
     expect((await dana.context.request.get(path)).status()).toBe(404);
   }
-  // An address with a searched name must not reach other sites.
+  // The address of an application must not reach other sites.
   for (const path of pages) {
     expect(
       await isSent(
@@ -239,7 +239,7 @@ test('only officers get in, and only admins release or manage officers', async (
   expect(
     (await dana.context.request.get('/review/not-an-application')).status(),
   ).toBe(404);
-  const page = await open(dana, `/review?q=${applicant.email}`);
+  const page = await open(dana, `/review#q=${applicant.email}`);
   await expect(page.getByRole('link', { name: applicant.name })).toBeVisible();
   await expect(
     page.getByRole('link', { name: /release|officers/i }),
@@ -348,7 +348,7 @@ test('hides other reviews until I score, in the page and in what is sent', async
       expect(html.includes(hidden), hidden).toBe(false);
     }
   }
-  const list = await open(lee, `/review?q=${applicant.email}&averages=shown`);
+  const list = await open(lee, `/review?averages=shown#q=${applicant.email}`);
   const row = list.getByRole('row').filter({ hasText: applicant.name });
   await expect(row).toContainText('Hidden');
   await expect(row).not.toContainText('2.0');
@@ -379,7 +379,7 @@ test('saves notes by itself and never loses them', async ({ browser }) => {
     await apply(browser, `${name} One`),
     await apply(browser, `${name} Two`),
   ];
-  const list = `?q=${encodeURIComponent(name)}&sort=name`;
+  const list = `?sort=name#q=${encodeURIComponent(name)}`;
   const page = await open(dana, `/review/${one.applicationId}${list}`);
   await showReview(page);
 
@@ -762,7 +762,7 @@ test('moves through the filtered list with the keyboard, but not while typing', 
   ];
   const page = await open(
     dana,
-    `/review?q=${encodeURIComponent(name)}&sort=name&todo=application`,
+    `/review?sort=name&todo=application#q=${encodeURIComponent(name)}`,
   );
   const heading = page.getByRole('heading', { level: 1 });
   await page.getByRole('link', { name: `${name} Alpha` }).click();
@@ -802,7 +802,7 @@ test('ignores a score key while the next applicant is loading', async ({
   const page = await openReview(
     dana,
     alpha,
-    `?q=${encodeURIComponent(name)}&sort=name`,
+    `?sort=name#q=${encodeURIComponent(name)}`,
   );
   let saves = 0;
   page.on('request', (request) => {
@@ -905,7 +905,7 @@ test('keeps the order of the list while its applicants are scored', async ({
     await apply(browser, `${name} Beta`),
     await apply(browser, `${name} Gamma`),
   ];
-  const search = `?q=${encodeURIComponent(name)}&sort=application`;
+  const search = `?sort=application#q=${encodeURIComponent(name)}`;
   const page = await open(dana, `/review${search}`);
   await page.getByRole('link', { name: `${name} Beta` }).click();
   await expect(heading(page)).toHaveText(`${name} Beta`);
@@ -947,7 +947,7 @@ test('keeps the list’s filters in the address', async ({ browser }) => {
   const names = () => page.locator('tbody').getByRole('link');
   await page.getByLabel('Search by name or email').fill(name);
   await expect(names()).toHaveText([`${name} Beta`, `${name} Alpha`]);
-  await expect(page).toHaveURL(/q=Kit/);
+  await expect(page).toHaveURL(/\/review#q=Kit/);
 
   const width = page.viewportSize()?.width ?? 0;
   if (width >= 1024) {
@@ -989,6 +989,79 @@ test('keeps the list’s filters in the address', async ({ browser }) => {
 
   await Promise.all(people.map(({ context }) => context.close()));
   await mover.close();
+  await page.close();
+});
+
+test('never sends the server a name that was searched for', async ({
+  browser,
+}) => {
+  const name = unique('Quill');
+  const people = [
+    await apply(browser, `${name} Alpha`),
+    await apply(browser, `${name} Beta`),
+  ];
+  await inPage(dana.context, async (page) => {
+    await page.goto(`/review/${people[0]?.applicationId}`);
+    await showReview(page);
+    await score(page, 2).check({ force: true });
+    await expect(saved(page)).toBeVisible();
+  });
+
+  const page = await open(admin, '/review');
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    // A browser shows the whole address here, and sends it up to the `#`.
+    const [address] = request.url().split('#');
+    const headers = JSON.stringify(request.headers());
+    sent.push([address, headers, request.postData()].join('\n'));
+  });
+  const box = page.getByLabel('Search by name or email');
+  const names = page.locator('tbody').getByRole('link');
+  const both = [`${name} Beta`, `${name} Alpha`];
+  await box.fill(name);
+  await expect(names).toHaveText(both);
+  await expect(page).toHaveURL(`${PORTAL.open}/review#q=${name}`);
+  await page.getByRole('link', { name: 'Show every average' }).click();
+  await expect(page).toHaveURL(/averages=shown#q=/);
+  await expect(names).toHaveText(both);
+
+  // Through an applicant's page, with everything there that asks the server.
+  await names.last().click();
+  await expect(heading(page)).toHaveText(`${name} Alpha`);
+  await expect(page.getByText('2 of 2')).toBeAttached();
+  await showReview(page);
+  await page.getByRole('link', { name: 'Show me now' }).click();
+  await expect(page.getByText('Average 2.0 from 1 score')).toBeVisible();
+  await score(page, 4).check({ force: true });
+  await expect(page.getByText('Average 3.0 from 2 scores')).toBeVisible();
+  await stage(page).selectOption('coffeeChat');
+  await expect(page.getByText('can’t see this yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Coffee chat' }).click();
+  await page.reload();
+  await expect(page.getByText('2 of 2')).toBeAttached();
+  await page.keyboard.press('k');
+  await expect(heading(page)).toHaveText(`${name} Beta`);
+  await expect(page.getByText('1 of 2')).toBeAttached();
+
+  // Back, a reload and the arrow all lead to the same search.
+  await page.goBack();
+  await expect(heading(page)).toHaveText(`${name} Alpha`);
+  await page.getByRole('link', { name: 'All applicants' }).click();
+  await expect(box).toHaveValue(name);
+  await expect(names).toHaveText(both);
+  await page.reload();
+  await expect(box).toHaveValue(name);
+  await expect(names).toHaveText(both);
+  // A link to the list by itself starts anew.
+  await page.getByRole('link', { name: 'Applicants', exact: true }).click();
+  await expect(box).toHaveValue('');
+  await page.goBack();
+  await expect(box).toHaveValue(name);
+
+  expect(sent.length).toBeGreaterThan(10);
+  expect(sent.filter((text) => text.includes(name))).toEqual([]);
+
+  await Promise.all(people.map(({ context }) => context.close()));
   await page.close();
 });
 
@@ -1088,8 +1161,9 @@ test('tells applicants nothing until an admin releases it', async ({
 
   // The local server has no mail service, and the list says so.
   await page.goto('/review');
-  await expect(page.getByText(/haven’t been emailed/)).toBeVisible();
-
+  await expect(
+    page.getByText(/emails to applicants haven’t gone out/),
+  ).toBeVisible();
   await Promise.all(people.map(({ context }) => context.close()));
   await page.close();
 });
@@ -1229,7 +1303,7 @@ test('has no accessibility errors and fits a small phone', async ({
     await check(`answers ${width}`);
     await showReview(page);
     await check(`review ${width}`);
-    await page.goto(`/review?q=${applicant.email}`);
+    await page.goto(`/review#q=${applicant.email}`);
     await check(`list ${width}`);
     await page.goto('/review/release');
     await page.getByRole('checkbox', { name: applicant.email }).check();
