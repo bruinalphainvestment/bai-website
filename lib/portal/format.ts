@@ -46,13 +46,13 @@ export const formatDay = formatter({ month: 'short', day: 'numeric' });
 /** "11:59 PM" */
 export const formatTime = formatter({ hour: 'numeric', minute: '2-digit' });
 
-/** "Jan 11, 11:59 PM" */
-export const formatDayAndTime = formatter({
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
+/**
+ * "Jan 11, 11:59 PM". Put together here, because Safari writes "Jan 11 at 11:59 PM"
+ * for the two in one format.
+ */
+export function formatDayAndTime(iso: string): string {
+  return `${formatDay(iso)}, ${formatTime(iso)}`;
+}
 
 // ─── For spreadsheets ────────────────────────────────────────────────────────
 

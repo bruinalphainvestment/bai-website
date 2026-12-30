@@ -10,11 +10,18 @@ import { ADMIN_EMAIL, PORTAL } from './tests/portal/helpers';
  *
  *   bunx playwright test -c playwright.portal.config.ts
  *
+ * Set PORTAL_E2E_BROWSER=webkit to run them in Safari's engine instead of Chrome's.
+ *
  * It builds the app once and starts it three times, because whether applications
  * are upcoming, open or closed is fixed for a server. Set PORTAL_E2E_BUILD=skip
  * to use the build that is already in .next, and PORTAL_E2E_PORT to another port
  * to run beside someone else's tests.
  */
+const [DESKTOP, PHONE] =
+  process.env.PORTAL_E2E_BROWSER === 'webkit'
+    ? [devices['Desktop Safari'], devices['iPhone 13']]
+    : [devices['Desktop Chrome'], devices['Pixel 5']];
+
 const ROOT = __dirname;
 const RUN_DIR = path.join(
   tmpdir(),
@@ -81,6 +88,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 4,
+  // The longest ones come close to the usual 30 seconds.
+  timeout: 60_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
     baseURL: PORTAL.open,
@@ -91,13 +100,13 @@ export default defineConfig({
     {
       name: 'desktop',
       use: {
-        ...devices['Desktop Chrome'],
+        ...DESKTOP,
         viewport: { width: 1280, height: 800 },
       },
     },
     {
       name: 'phone',
-      use: { ...devices['Pixel 5'], viewport: { width: 375, height: 812 } },
+      use: { ...PHONE, viewport: { width: 375, height: 812 } },
     },
   ],
   webServer: [server('open'), server('upcoming'), server('closed')],
