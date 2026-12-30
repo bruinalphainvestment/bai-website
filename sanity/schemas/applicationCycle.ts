@@ -8,26 +8,20 @@ import {
 import { parseWebUrl } from '../../lib/portal/form/web-url';
 import { STAGES, type Stage } from '../../lib/portal/types';
 
-const STAGE_FIELDS: Record<Stage, { title: string; description: string }> = {
+const STAGE_FIELDS: Record<Stage, { title: string; description?: string }> = {
   applied: {
     title: 'Applied',
     description: 'Shown after an application is submitted.',
   },
-  coffeeChat: {
-    title: 'Coffee Chat',
-    description: 'Invited to a coffee chat.',
-  },
-  finalRound: {
-    title: 'Interview (final round)',
-    description: 'Invited to interview.',
-  },
+  coffeeChat: { title: 'Coffee Chat' },
+  finalRound: { title: 'Interview (final round)' },
   accepted: {
     title: 'Accepted',
     description:
       'Offered membership. This text is public. Do not include private group or Slack links.',
   },
-  waitlisted: { title: 'Waitlisted', description: 'Placed on the waitlist.' },
-  rejected: { title: 'Not Selected', description: 'Not offered membership.' },
+  waitlisted: { title: 'Waitlisted' },
+  rejected: { title: 'Not Selected' },
 };
 
 const PACIFIC_TIME = {
@@ -125,7 +119,7 @@ function emailField(
         title: 'Message',
         type: 'text',
         rows: 8,
-        description: `Plain text. ${PLACEHOLDER_HELP}`,
+        description: `Plain text. ${PLACEHOLDER_HELP} A link to the status page is added below the message.`,
         validation: (rule) => rule.required(),
       }),
     ],
@@ -281,7 +275,7 @@ export const applicationCycle = defineType({
         emailField(
           'update',
           'Status Update',
-          'Sent when an admin releases a stage. Every applicant receives the same email, so do not state the outcome.',
+          'Sent when an admin releases a stage. Every applicant receives the same email, so do not state the decision.',
         ),
       ],
     }),

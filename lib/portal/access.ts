@@ -84,6 +84,14 @@ export async function requireAdmin(): Promise<AdminViewer> {
   return viewer;
 }
 
+/**
+ * Whether the page that asks was made for this viewer. Another tab may have
+ * signed someone else in since, and nothing may be done in their name.
+ */
+export function isPageOf(viewer: Viewer, account: unknown): boolean {
+  return account === viewer.userId;
+}
+
 // ─── Route handlers ──────────────────────────────────────────────────────────
 
 type Checked<T> =

@@ -11,16 +11,18 @@ import type { Undelivered } from '../_lib/emails';
 import { hasUnsaved } from '../_lib/review-store';
 
 const REFRESH_MS = 3000;
-/** A batch ends inside a minute. After that, what isn't sent needs "Send again". */
+/** A batch ends inside a minute. After that, what isn't sent needs "Resend emails". */
 const MAX_REFRESHES = 20;
 
 /** For admins: which emails to applicants didn't go out. */
 export function EmailNotice({
   undelivered: { sending, notSent, unknown },
   isEmailSetUp,
+  userId,
 }: {
   undelivered: Undelivered;
   isEmailSetUp: boolean;
+  userId: string;
 }) {
   const router = useRouter();
   const [refreshes, setRefreshes] = useState(0);
@@ -57,14 +59,19 @@ export function EmailNotice({
     startTransition(async () => {
       setMessage(null);
       try {
-        const result = await resendAction();
+        const result = await resendAction({ account: userId });
         setRefreshes(0);
         // The page says itself when emails are being sent.
-        if (!result) setMessage('No application cycle is current.');
-        else if (result.requeued === 0) setMessage('No emails to send.');
+        if (!result) {
+          setMessage(
+            'No emails were sent. Reload the page before trying again.',
+          );
+        } else if (result === 'noCycle') {
+          setMessage('There is no current application cycle.');
+        } else if (result.requeued === 0) setMessage('No emails to send.');
       } catch {
         setMessage(
-          'The emails couldn’t be sent. Check your connection and try again.',
+          'The emails could not be sent. Check your connection and try again.',
         );
       }
     });
@@ -83,7 +90,7 @@ export function EmailNotice({
               disabled={isPending}
               onClick={resend}
             >
-              {isPending ? 'Sending' : 'Send again'}
+              {isPending ? 'Sending' : 'Resend emails'}
             </button>
           </p>
         ) : (

@@ -1,4 +1,4 @@
-import { checkOfficer } from '@/lib/portal/access';
+import { checkOfficer, isPageOf } from '@/lib/portal/access';
 import { saveReview, type ReviewInput } from '@/lib/portal/data/review';
 import { isSameOrigin, json, jsonError } from '@/lib/portal/http';
 
@@ -32,7 +32,7 @@ export async function PUT(
   >;
   // Another tab may have signed someone else in since this page loaded, and
   // one officer's notes must not be saved as another's.
-  if (account !== viewer.userId) return jsonError(409, 'account');
+  if (!isPageOf(viewer, account)) return jsonError(409, 'account');
 
   const result = await saveReview(viewer, { ...input, applicationId: id });
   if (result.ok) return json({ review: result.review });

@@ -61,13 +61,13 @@ const REQUIRED_MESSAGE: Record<Question['type'], string> = {
   singleChoice: 'Choose an option.',
   dropdown: 'Choose an option.',
   multiChoice: 'Choose at least one option.',
-  ranking: 'Rank every choice.',
+  ranking: 'Rank every option.',
   scale: 'Choose a number.',
   file: 'Upload a file.',
   confirm: 'Check this box to continue.',
 };
 
-const STALE_CHOICE = 'This choice is no longer available. Choose again.';
+const STALE_CHOICE = 'This option is no longer available. Choose another.';
 
 function isEmail(text: string): boolean {
   return (
@@ -224,7 +224,7 @@ function checkRanking(question: Question, input: unknown[]): Checked {
     error:
       complete || input.length === 0
         ? undefined
-        : `Rank all ${question.options.length} choices.`,
+        : `Rank all ${question.options.length} options.`,
   };
 }
 

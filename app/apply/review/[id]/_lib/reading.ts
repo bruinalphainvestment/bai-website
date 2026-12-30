@@ -9,13 +9,19 @@ import { factsOf } from '@/lib/portal/form/facts';
 import { parseWebUrl } from '@/lib/portal/form/web-url';
 import type { Answers, FormSection, Question } from '@/lib/portal/types';
 
-/** The bar cuts off what is longer, so that is in the answers as well. */
+/** The bar may cut off a longer name, so that is in the answers as well. */
 const MAX_BAR_NAME = 30;
-const MAX_BAR_FACTS = 50;
+/**
+ * What the name and the facts have together in the bar at 64rem, counted in
+ * letters of the facts, and enough for capitals. The name is set larger: one of
+ * its letters takes this many of those.
+ */
+const MAX_BAR = 72;
+const NAME_LETTER = 1.6;
 
 export type Contact = {
   question: Question;
-  /** Only when the page has several of a kind and must tell them apart. */
+  /** The question, unless the answer makes it obvious, as a file's name does. */
   label: string | null;
 };
 
@@ -26,6 +32,8 @@ export type Block =
 export type Reading = {
   /** "Junior, Economics" */
   facts: string;
+  /** Whether a wide screen has room for the facts in the bar, beside the name. */
+  isInBar: boolean;
   /** Links, phone numbers and files. */
   contacts: Contact[];
   /** Without the sections that have nothing left to show. */
@@ -36,12 +44,10 @@ export type Reading = {
 const isSame = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** "Junior" says what it is about. "Yes", "8" and "3.9" need their question. */
-function speaksForItself({ type }: Question, value: string): boolean {
-  return (
-    ['shortText', 'singleChoice', 'dropdown', 'multiChoice'].includes(type) &&
-    !/^(yes|no|[\d.,]+)$/i.test(value.trim())
-  );
+/** An address at LinkedIn needs no "LinkedIn profile" before it. */
+function isLinkedIn(value: string): boolean {
+  const url = parseWebUrl(value);
+  return url !== null && /(^|\.)linkedin\.com$/.test(new URL(url).hostname);
 }
 
 export function arrangeAnswers({
@@ -56,20 +62,18 @@ export function arrangeAnswers({
   name: string;
   email: string;
   form: FormSection[];
-  /** For the marks on questions, when the submitted form is older than those. */
-  currentForm: FormSection[];
+  /**
+   * The cycle's questions as they are now, whose marks the list uses too. Null
+   * when the cycle is gone: then the marks are those of the submitted form.
+   */
+  currentForm: FormSection[] | null;
   answers: Answers;
   files: Record<string, FileInfo>;
 }): Reading {
   const questions = form.flatMap((section) => section.questions);
-  const isMarked = questions.some(({ showInList }) => showInList);
-  const facts = factsOf(isMarked ? form : currentForm, answers);
+  const facts = factsOf(currentForm ?? form, answers);
   const factsText = facts.map(({ value }) => value).join(', ');
-  const factValues = new Map(
-    factsText.length <= MAX_BAR_FACTS
-      ? facts.map(({ key, value }) => [key, value])
-      : [],
-  );
+  const factKeys = new Set(facts.map(({ key }) => key));
 
   const isContact = ({ key, type }: Question) => {
     const value = answers[key];
@@ -87,6 +91,13 @@ export function arrangeAnswers({
   };
   const contacts = questions.filter(isContact);
 
+  const labelOf = ({ key, type, label }: Question): string | null => {
+    const isAlone =
+      contacts.filter((other) => other.type === type).length === 1;
+    const isObvious = type === 'file' || isLinkedIn(String(answers[key]));
+    return isAlone && isObvious ? null : label;
+  };
+
   const nameKey =
     name.length <= MAX_BAR_NAME
       ? questions.find(({ key, type }) => {
@@ -101,12 +112,11 @@ export function arrangeAnswers({
   const isOnTop = (question: Question) => {
     const { key, type } = question;
     const value = answers[key];
-    const fact = factValues.get(key);
     return (
       key === nameKey ||
+      factKeys.has(key) ||
       isContact(question) ||
-      (type === 'email' && typeof value === 'string' && isSame(value, email)) ||
-      (fact !== undefined && speaksForItself(question, fact))
+      (type === 'email' && typeof value === 'string' && isSame(value, email))
     );
   };
   // A box left empty is an answer: the applicant didn't agree to it.
@@ -115,12 +125,10 @@ export function arrangeAnswers({
 
   return {
     facts: factsText,
+    isInBar: name.length * NAME_LETTER + factsText.length <= MAX_BAR,
     contacts: contacts.map((question) => ({
       question,
-      label:
-        contacts.filter(({ type }) => type === question.type).length > 1
-          ? question.label
-          : null,
+      label: labelOf(question),
     })),
     sections: form
       .map(({ key, title, questions: inSection }) => ({

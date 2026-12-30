@@ -18,7 +18,11 @@ export default async function OfficersPage() {
         Reviewers read applications, score them, and change stages. Admins also
         release decisions and manage officers.
       </p>
-      <OfficerManager officers={officers} myEmail={viewer.email} />
+      <OfficerManager
+        officers={officers}
+        myEmail={viewer.email}
+        userId={viewer.userId}
+      />
     </ReviewShell>
   );
 }

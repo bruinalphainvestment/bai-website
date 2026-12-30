@@ -159,18 +159,25 @@ describe('emails', () => {
     });
 
     subject = 'Words for the release';
-    await releaseAction([{ applicationId: id, stage: 'coffeeChat' }]);
+    await releaseAction({
+      account: admin.userId,
+      applications: [{ applicationId: id, stage: 'coffeeChat' }],
+    });
     expect(subjects).toEqual([subject]);
 
     subject = 'Words for the resend';
     status = 400;
-    await resendAction();
+    await resendAction({ account: admin.userId });
     expect(subjects).toContain(subject);
 
     subject = 'Words for the retry';
     const emailId =
       (await getApplication(admin, id))?.updateEmail?.id ?? 'missing';
-    await retryEmailAction({ applicationId: id, emailId });
+    await retryEmailAction({
+      account: admin.userId,
+      applicationId: id,
+      emailId,
+    });
     expect(subjects.at(-1)).toBe(subject);
 
     vi.unstubAllEnvs();

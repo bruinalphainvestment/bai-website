@@ -16,7 +16,7 @@ async function tooMany(reason: 'quota' | 'full'): Promise<Response> {
       : 'Files are currently unavailable to applicants. Officers can still read your file.';
   const email = escapeHtml(await loadContactEmail());
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>File unavailable</title></head><body style="margin:0;background:#fff;color:#031E42;font:1.125rem/1.6 Helvetica,Arial,sans-serif"><main style="max-width:36rem;margin:0 auto;padding:4rem 1.5rem"><h1 style="font-size:1.75rem;line-height:1.2">File unavailable</h1><p>${why}</p><p>If you need the file sooner, email us at ${email}.</p></main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>File unavailable</title></head><body style="margin:0;background:#fff;color:#031E42;font:1.125rem/1.6 Helvetica,Arial,sans-serif"><main style="max-width:36rem;margin:0 auto;padding:4rem 1.5rem"><h1 style="font-size:1.75rem;line-height:1.2">File unavailable</h1><p>${why}</p><p>To request the file, email us at ${email}.</p></main></body></html>`,
     {
       status: 429,
       headers: {

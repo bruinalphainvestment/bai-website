@@ -11,7 +11,7 @@ import { ApplicationForm } from './_components/application-form';
 import { formIdOf } from './_lib/answer-write';
 
 export const metadata: Metadata = {
-  title: 'Application |Bruin Alpha Investment at UCLA',
+  title: 'Application | Bruin Alpha Investment at UCLA',
 };
 
 export default async function FormPage() {

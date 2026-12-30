@@ -257,7 +257,7 @@ describe.each(['singleChoice', 'dropdown'] as const)('%s', (type) => {
   it('accepts only its own options', () => {
     expect(check(overrides, 'A')).toEqual({ value: 'A' });
     expect(check(overrides, 'C')).toEqual({
-      error: 'This choice is no longer available. Choose again.',
+      error: 'This option is no longer available. Choose another.',
     });
     expect(check(overrides, 'C', 'draft')).toEqual({});
     expect(check({ ...overrides, required: true }, '').error).toBe(
@@ -338,9 +338,9 @@ describe('ranking', () => {
       ['A', 'B', 'C', 'C'],
       ['A', 'B', 'Z'],
     ]) {
-      expect(check(overrides, bad).error).toBe('Rank all 3 choices.');
+      expect(check(overrides, bad).error).toBe('Rank all 3 options.');
     }
-    expect(check(overrides, []).error).toBe('Rank every choice.');
+    expect(check(overrides, []).error).toBe('Rank every option.');
   });
 
   it('may be skipped when optional, but not half done', () => {

@@ -11,7 +11,7 @@ export type Outcome = { result: ReleaseResult; groups: Group[] };
 const SKIPPED: Record<ReleaseResult['skipped'][number]['reason'], string> = {
   changed: 'moved by another officer',
   alreadyReleased: 'already released',
-  missing: 'not in this cycle',
+  missing: 'no longer available',
 };
 
 export function OutcomeReport({

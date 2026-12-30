@@ -74,7 +74,9 @@ export function GroupPicker({
                     {applicant.email}
                   </span>
                   <span className="rv-small ap-muted">
-                    {applicant.sees ? `Now sees ${applicant.sees}` : null}
+                    {applicant.sees
+                      ? `Currently shown: ${applicant.sees}`
+                      : null}
                   </span>
                 </span>
               </label>

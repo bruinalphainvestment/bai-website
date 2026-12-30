@@ -6,7 +6,7 @@ import { STAGES, type Stage } from '@/lib/portal/types';
 import type { countStages, Filters } from '../_lib/list';
 import { isShortcut } from '../_lib/shortcuts';
 
-/** Search, stage and "not scored by me", in one row where they fit. */
+/** Search, stage and "not scored by you", in one row where they fit. */
 export function ListToolbar({
   filters,
   query,
@@ -93,7 +93,7 @@ export function ListToolbar({
           checked={filters.unscored}
           onChange={(event) => onChange({ unscored: event.target.checked })}
         />
-        Not scored by me
+        Not scored by you
       </label>
     </div>
   );

@@ -17,7 +17,7 @@ const sectionsFor = (contactEmail: string): Section[] => [
     body: (
       <ul className="list-disc space-y-2 pl-5">
         <li>
-          Your name, email address, profile photo and Google account ID, which
+          Your name, email address, profile photo, and Google account ID, which
           Google provides when you sign in. We never see your Google password.
         </li>
         <li>
@@ -28,16 +28,16 @@ const sectionsFor = (contactEmail: string): Section[] => [
     ),
   },
   {
-    heading: 'How we use it',
+    heading: 'How we use your information',
     body: (
       <>
         <p>
-          The club’s officers read your application to conduct recruiting. They
-          can read it once you submit it. We use your email address to send you
-          updates about your application.
+          The club’s officers read your application to make membership
+          decisions. They can read it once you submit it. We use your email
+          address to send you updates about your application.
         </p>
         <p>
-          Officers record scores, notes and the stage of your application. The
+          Officers record scores, notes, and the stage of your application. The
           portal also keeps a history of changes to your application and of the
           emails sent to you. Officers can download applications as a
           spreadsheet.
@@ -47,7 +47,7 @@ const sectionsFor = (contactEmail: string): Section[] => [
     ),
   },
   {
-    heading: 'Where it is stored',
+    heading: 'Where your information is stored',
     body: (
       <>
         <p>
@@ -65,7 +65,7 @@ const sectionsFor = (contactEmail: string): Section[] => [
     ),
   },
   {
-    heading: 'Retention, access and deletion',
+    heading: 'Retention, access, and deletion',
     body: (
       <>
         <p>

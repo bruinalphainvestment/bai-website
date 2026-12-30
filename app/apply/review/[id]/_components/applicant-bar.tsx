@@ -11,6 +11,9 @@ import { isShortcut } from '../../_lib/shortcuts';
 import { ShortcutsHelp } from './shortcuts-help';
 import { useListOrder, type ListPlace } from './use-list-order';
 
+/** Letters of a name that fit in two lines on the smallest phone. */
+const TWO_LINES = 24;
+
 let shouldFocusName = false;
 
 /** For a link to another applicant, so the page it opens can say whose it is. */
@@ -25,7 +28,7 @@ export function ApplicantBar({
   place,
 }: {
   name: string;
-  /** "Junior, Economics". Empty when the form marks no question for it. */
+  /** "Junior, Economics". Empty when there are none, or no room for them. */
   facts: string;
   place: ListPlace;
 }) {
@@ -63,7 +66,7 @@ export function ApplicantBar({
   }, []);
 
   return (
-    <div className="rv-bar">
+    <div className="rv-bar" data-long={name.length > TWO_LINES || undefined}>
       <Link
         href={`/review${search}`}
         aria-label="All applicants"
@@ -78,7 +81,7 @@ export function ApplicantBar({
         <h1 ref={nameRef} tabIndex={-1} className="ap-display rv-bar-name">
           {name}
         </h1>
-        {/* Without room for them here, the answers start with them. */}
+        {/* On a narrower screen, the contact line starts with them. */}
         {facts ? <p className="rv-bar-facts ap-muted">{facts}</p> : null}
       </div>
       {index >= 0 ? (

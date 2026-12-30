@@ -126,7 +126,7 @@ export function AnswerText({
       );
     }
     case 'scale':
-      return question.scale ? `${value} out of ${question.scale.max}` : value;
+      return question.scale ? `${value} of ${question.scale.max}` : value;
     default:
       return <span className="ap-prose block">{value}</span>;
   }

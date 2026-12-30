@@ -62,7 +62,7 @@ export default async function StatusPage() {
         ) ? (
           <div className="ap-notice mt-10 max-w-[44rem]">
             <p className="font-semibold">You have unsubmitted changes.</p>
-            <p>Officers have the version below, without those changes.</p>
+            <p>The version below does not include them.</p>
             <Link href="/form?step=review" className="ap-text-button">
               Review and resubmit
             </Link>

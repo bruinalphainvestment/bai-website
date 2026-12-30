@@ -8,13 +8,13 @@ const megabytes = (bytes: number) =>
 function describe({ kind, used, limit }: Notice): string {
   switch (kind) {
     case 'uploads':
-      return `${count(used)} of ${count(limit)} file uploads used in the last 31 days. At the limit, applicants can’t upload resumes.`;
+      return `${count(used)} of ${count(limit)} file uploads used in the last 31 days. At the limit, applicants cannot upload resumes.`;
     case 'storedBytes':
-      return `${megabytes(used)} of ${megabytes(limit)} of file storage used. At the limit, applicants can’t upload resumes.`;
+      return `${megabytes(used)} of ${megabytes(limit)} of file storage used. At the limit, applicants cannot upload resumes.`;
     case 'downloads':
-      return `Files were opened ${count(used)} of ${count(limit)} times allowed in 31 days. Applicants can’t open their files now. At the limit, officers can’t open any for 30 days.`;
+      return `${count(used)} of ${count(limit)} file downloads used in the last 31 days. Applicants can no longer open their files. At the limit, officers cannot open files for 30 days.`;
     case 'downloadedBytes':
-      return `${megabytes(used)} of ${megabytes(limit)} of file downloads used in the last 31 days. Applicants can’t open their files now. At the limit, officers can’t open any for 30 days.`;
+      return `${megabytes(used)} of ${megabytes(limit)} of file downloads used in the last 31 days. Applicants can no longer open their files. At the limit, officers cannot open files for 30 days.`;
   }
 }
 

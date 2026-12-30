@@ -33,6 +33,11 @@ import { saveReview, setStage, setStages } from './review';
 vi.mock('../files/store', async () => ({
   getStore: (await import('../db/testing')).memoryStore,
 }));
+/** What is in Sanity. Most tests need nothing there. */
+const published = new Map<string, Cycle>();
+vi.mock('../form/load', () => ({
+  loadCycle: async (id: string) => published.get(id) ?? null,
+}));
 
 let db: Db;
 let admin: Viewer;
@@ -506,7 +511,7 @@ describe('releasing', () => {
     const input = { answers: { why: 'yes' }, version: 0 };
     expect(await submit(applicant, cycle, input)).toMatchObject({ ok: true });
     expect(await emailsOf(draft?.id ?? '')).toMatchObject([
-      { status: 'failed', error: 'permanent bounce' },
+      { status: 'failed', error: 'the address rejected the email' },
     ]);
   });
 
@@ -949,6 +954,31 @@ describe('export', () => {
     expect(csv).toContain(`"'=HYPERLINK(""https://example.com"",""x"")"`);
     expect(csv).toContain(`"'+label"`);
     expect(csv).not.toMatch(/(^|,)"?[=+@-]/m);
+  });
+
+  it('names both stages in the club’s words', async () => {
+    const cycle = makeCycle();
+    const { id } = await submitted(cycle);
+    await setStage(admin, id, 'finalRound');
+    const csv = () => exportApplications(reviewer, cycle.id);
+    // The cycle is gone from Sanity.
+    expect(await csv()).toContain('"Interview","Applied"');
+
+    const { finalRound, applied } = cycle.stages;
+    published.set(cycle.id, {
+      ...cycle,
+      stages: {
+        ...cycle.stages,
+        applied: { ...applied, label: 'Received' },
+        finalRound: { ...finalRound, label: 'Panel' },
+      },
+    });
+    const [header, row] = (await csv()).split('\r\n');
+    expect(header).toContain(
+      '"Stage (internal)","Stage (released to applicant)"',
+    );
+    expect(row).toContain('"Panel","Received"');
+    expect(row).not.toContain('finalRound');
   });
 
   it('leaves out an average until the officer has scored too', async () => {

@@ -13,7 +13,7 @@ export const applicationPortal = defineType({
       type: 'reference',
       to: [{ type: 'applicationCycle' }],
       description:
-        'The cycle shown at apply.bruinalphainvestment.com. Publish the cycle first. Changing or clearing this hides all results from the previous cycle, so wait until applicants have read them. Everything here and in every cycle is public: do not include applicant names or private links.',
+        'The cycle shown at apply.bruinalphainvestment.com. Publish the cycle first. Changing or clearing this hides all decisions from the previous cycle, so wait until applicants have read them. Everything here and in every cycle is public: do not include applicant names or private links.',
     }),
     defineField({
       name: 'heading',
@@ -67,7 +67,7 @@ export const applicationPortal = defineType({
       title: 'Sign-in Help',
       type: 'text',
       rows: 2,
-      description: 'Shown below the sign-in button.',
+      description: 'Shown below the sign-in button while applications are open.',
     }),
     defineField({
       name: 'upcomingMessage',

@@ -1,23 +1,35 @@
-import type { Answers, FormSection } from '../types';
+import type { Answers, FormSection, QuestionType } from '../types';
 
 export type Fact = { key: string; label: string; value: string };
 
+const TYPES: QuestionType[] = [
+  'shortText',
+  'singleChoice',
+  'dropdown',
+  'multiChoice',
+];
+
+/** "Junior" says what it is about. "Yes", "4", "None" and "N/A" need their question. */
+function speaksForItself(type: QuestionType, value: string): boolean {
+  return (
+    TYPES.includes(type) &&
+    /\p{L}/u.test(value) &&
+    !/^\W*(yes|no|none|n\/?a|not applicable|not sure|maybe)\b/i.test(value)
+  );
+}
+
 /**
  * The answers officers look for first, such as year and major, in the order of
- * the form. Files and empty answers are left out.
+ * the form. They are shown without their question, so a marked answer that
+ * means nothing by itself is left out.
  */
 export function factsOf(sections: FormSection[], answers: Answers): Fact[] {
   return sections
     .flatMap(({ questions }) => questions)
     .flatMap(({ key, label, type, showInList }) => {
       const answer = answers[key];
-      if (!showInList || type === 'file' || !answer) return [];
-      const value =
-        answer === true
-          ? 'Yes'
-          : Array.isArray(answer)
-            ? answer.join(', ')
-            : answer;
-      return value ? [{ key, label, value }] : [];
+      if (!showInList || !answer || answer === true) return [];
+      const value = Array.isArray(answer) ? answer.join(', ') : answer;
+      return speaksForItself(type, value) ? [{ key, label, value }] : [];
     });
 }

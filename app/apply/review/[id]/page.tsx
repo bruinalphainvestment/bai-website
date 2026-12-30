@@ -54,6 +54,7 @@ export default async function ApplicantPage({
   if (!application) notFound();
 
   const isCurrentCycle = portal.cycle?.id === application.cycleId;
+  const idsReadAt = new Date().toISOString();
   const [cycle, items] = isCurrentCycle
     ? [
         portal.cycle,
@@ -68,7 +69,7 @@ export default async function ApplicantPage({
   const { answers, files, emails } = application;
   const reading = arrangeAnswers({
     ...application,
-    currentForm: cycle?.sections ?? [],
+    currentForm: cycle?.sections ?? null,
   });
   const resumeKey =
     reading.contacts.find(({ question }) => question.type === 'file')?.question
@@ -89,7 +90,7 @@ export default async function ApplicantPage({
       <ApplicantBar
         key={id}
         name={application.name}
-        facts={reading.facts}
+        facts={reading.isInBar ? reading.facts : ''}
         place={place}
       />
       <Workspace
@@ -98,6 +99,7 @@ export default async function ApplicantPage({
         userId={viewer.userId}
         place={place}
         roundIds={idsByRound(items)}
+        idsReadAt={idsReadAt}
         reviews={application.reviews}
         initialRound={
           roundIn('round') ?? roundFor(application.stage) ?? 'finalRound'
@@ -125,6 +127,7 @@ export default async function ApplicantPage({
           labels={labels}
           isAdmin={isAdmin}
           isCurrentCycle={isCurrentCycle}
+          userId={viewer.userId}
         />
         <Activity
           hasFailedEmail={emails.some(
@@ -136,6 +139,7 @@ export default async function ApplicantPage({
             emails={emails}
             labels={labels}
             isAdmin={isAdmin}
+            userId={viewer.userId}
           />
           <History entries={application.history} labels={labels} />
         </Activity>

@@ -76,7 +76,7 @@ describe('Studio validation', () => {
     [{ type: 'singleChoice', options: ['A', 'B', ' '] }, /empty choice/],
     [
       { type: 'singleChoice', options: ['A', 'Other'], allowOther: true },
-      /"Other"/,
+      /Remove the “Other” choice\. Add an “Other” Choice/,
     ],
     [
       { type: 'multiChoice', options: ['A', 'B'], maxChoices: 3 },

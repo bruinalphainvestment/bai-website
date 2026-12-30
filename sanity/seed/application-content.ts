@@ -50,7 +50,7 @@ export const applicationCycleDoc = {
   _type: 'applicationCycle',
   title: 'Winter 2027',
   intro:
-    'Complete every required question. Your progress is saved automatically, and you can edit your application until the deadline.',
+    'Your progress is saved automatically. You can edit your application until applications close.',
   sections: [
     section('about-you', 'About You', [
       question('name', 'shortText', 'First and Last Name'),

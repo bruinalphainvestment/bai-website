@@ -50,4 +50,58 @@ describe('factsOf', () => {
       'Trading, Consulting',
     ]);
   });
+
+  it('leaves out what means nothing without its question', () => {
+    const shown = (value: string | string[] | boolean, type = 'shortText') =>
+      factsOf(
+        [
+          {
+            key: 'a',
+            title: 'A',
+            description: null,
+            questions: [
+              question('q', {
+                type: type as Question['type'],
+                showInList: true,
+              }),
+            ],
+          },
+        ],
+        { q: value },
+      ).length > 0;
+
+    for (const value of [
+      'Yes',
+      'no',
+      'Yes, every week',
+      'None',
+      'None of these',
+      'N/A',
+      'n/a.',
+      'NA',
+      'Not applicable',
+      '4',
+      '3.9',
+      '3.9 / 4.0',
+      '-',
+    ]) {
+      expect(shown(value), value).toBe(false);
+    }
+    expect(shown(['None'], 'multiChoice')).toBe(false);
+    expect(shown(true, 'confirm')).toBe(false);
+    expect(shown('8', 'scale')).toBe(false);
+    expect(shown('310 555 0100', 'phone')).toBe(false);
+
+    for (const value of [
+      'Junior',
+      '3rd year',
+      'Class of 2028',
+      'Nonprofit Management',
+      'Norwegian',
+      'Économie',
+      '経済学',
+    ]) {
+      expect(shown(value), value).toBe(true);
+    }
+  });
 });

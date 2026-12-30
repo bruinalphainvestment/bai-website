@@ -17,6 +17,7 @@ export function StageControl({
   labels,
   isAdmin,
   isCurrentCycle,
+  userId,
 }: {
   applicationId: string;
   stage: Stage;
@@ -26,19 +27,31 @@ export function StageControl({
   isAdmin: boolean;
   /** Only the current cycle can be released. */
   isCurrentCycle: boolean;
+  userId: string;
 }) {
   const [isPending, startTransition] = useTransition();
   const [chosen, setChosen] = useState(stage);
-  const [hasFailed, setHasFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const change = (next: Stage) => {
     setChosen(next);
-    setHasFailed(false);
+    setError(null);
     startTransition(async () => {
       try {
-        setHasFailed(!(await setStageAction({ applicationId, stage: next })));
+        const isSaved = await setStageAction({
+          account: userId,
+          applicationId,
+          stage: next,
+        });
+        if (!isSaved) {
+          setError(
+            'The stage was not saved. Reload the page before trying again.',
+          );
+        }
       } catch {
-        setHasFailed(true);
+        setError(
+          'The stage was not saved. Check your connection and select it again.',
+        );
       }
     });
   };
@@ -63,11 +76,7 @@ export function StageControl({
         ))}
       </select>
       <div id="stage-visibility" aria-live="polite" className="rv-small mt-2">
-        {hasFailed ? (
-          <p className="ap-error-text font-semibold">
-            The stage was not saved. Check your connection and select it again.
-          </p>
-        ) : null}
+        {error ? <p className="ap-error-text font-semibold">{error}</p> : null}
         {isPending ? (
           <p className="ap-muted">Saving</p>
         ) : stage === releasedStage ? (

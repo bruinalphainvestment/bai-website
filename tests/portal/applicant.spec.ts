@@ -268,9 +268,9 @@ test('says that it isn’t submitted when another tab got in the way', async ({
   await other.save({ majors: 'Mathematics' });
   await submit.click();
   await expect(
-    page.getByText(/have not been submitted, because changes from another/),
+    page.getByText(/^Not submitted\. Changes from another tab or device/),
   ).toBeVisible();
-  await expect(submit).toHaveAccessibleDescription(/have not been submitted/);
+  await expect(submit).toHaveAccessibleDescription(/^Not submitted\./);
   await expect(page.getByText('Mathematics')).toBeVisible();
   await expectAccessible(page);
 
@@ -284,7 +284,7 @@ test('says that it isn’t submitted when another tab got in the way', async ({
   const dialog = page.getByRole('dialog', { name: /1 answer was changed in two places/ });
   await dialog.getByRole('button', { name: 'Keep selected answer' }).click();
   await expect(
-    page.getByText(/have not been submitted\. Review the ones you kept/),
+    page.getByText(/^Not submitted\. Review the answers you kept/),
   ).toBeVisible();
   await expect(submit).toBeFocused();
 
@@ -407,7 +407,7 @@ test('ranks with the keyboard, and starts with nothing ranked', async ({
   await expect(page.getByText('Consulting, 1 of 4')).toBeAttached();
 
   await continueButton(page).click();
-  await expect(page.getByText('Rank all 4 choices.')).toBeVisible();
+  await expect(page.getByText('Rank all 4 options.')).toBeVisible();
   await expectAccessible(page);
 });
 
@@ -653,7 +653,7 @@ test('never says “not submitted” about an application that was', async ({
   await expectSaved(page);
 
   // It arrives, this page never hears so, and then applications close.
-  const verdicts = page.getByText(/was not submitted in time/);
+  const verdicts = page.getByText(/was not submitted in time|^Not submitted\./);
   await page.route('**/form/submit', async (route) => {
     await route.fetch();
     await closeApplications(page, person);
@@ -661,7 +661,9 @@ test('never says “not submitted” about an application that was', async ({
   });
   await page.getByRole('button', { name: 'Submit application' }).click();
   await expect(page.getByText('Applications have closed.')).toBeVisible();
-  await expect(page.getByText(/have the version you submitted/)).toBeVisible();
+  await expect(
+    page.getByText(/^The version you submitted on .+ is final\./),
+  ).toBeVisible();
   await expect(verdicts).toHaveCount(0);
   await expect(page.getByText(/submit again/)).toHaveCount(0);
   await expectSaved(page);
@@ -1185,6 +1187,9 @@ test('shows when applications open, and when they have closed', async ({
   await expect(page.getByText('Winter 2027 applications closed')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Sign in to view status' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Sign in with the Google account you used to apply.'),
   ).toBeVisible();
   await expectAccessible(page);
 });

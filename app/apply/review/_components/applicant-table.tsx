@@ -23,7 +23,7 @@ import type { Selection } from './use-selection';
 const COLUMNS: { key: string; label: string; sort: Sort | null }[] = [
   { key: 'name', label: 'Applicant', sort: 'name' },
   { key: 'email', label: 'Email', sort: null },
-  { key: 'myScore', label: 'My score', sort: 'myScore' },
+  { key: 'myScore', label: 'Your score', sort: 'myScore' },
   { key: 'average', label: 'Average', sort: 'average' },
   { key: 'stage', label: 'Stage', sort: null },
   { key: 'submitted', label: 'Submitted', sort: 'submitted' },
@@ -129,7 +129,7 @@ export function ApplicantTable({
                 {item.email}
               </td>
               <td role="cell" data-cell="myScore">
-                <span className="rv-row-label">My score</span>
+                <span className="rv-row-label">Your score</span>
                 {round.myScore === null ? (
                   <None label="Not scored" />
                 ) : (
@@ -176,17 +176,17 @@ function None({ label }: { label: string }) {
 }
 
 function Average({ round: { scores, average } }: { round: RoundView }) {
-  if (scores === 0) return <None label="No reviews" />;
+  if (scores === 0) return <None label="No scores" />;
   // Others have scored and this officer has not.
   if (average === null) {
-    return <span className="ap-muted">{count(scores, 'review')}</span>;
+    return <span className="ap-muted">{count(scores, 'score')}</span>;
   }
   return (
     <span className="tabular-nums">
       {formatAverage(average)}{' '}
       <span className="ap-muted">
         <span aria-hidden>({scores})</span>
-        <span className="sr-only">from {count(scores, 'review')}</span>
+        <span className="sr-only">from {count(scores, 'score')}</span>
       </span>
     </span>
   );

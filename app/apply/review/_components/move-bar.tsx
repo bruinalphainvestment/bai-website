@@ -9,6 +9,7 @@ import { STAGES, type Stage } from '@/lib/portal/types';
 
 import { moveApplicantsAction } from '../actions';
 import type { ListItem } from '../_lib/list';
+import type { Selection } from './use-selection';
 
 const SKIPPED: Record<MoveResult['skipped'][number]['reason'], string> = {
   changed: 'moved by another officer',
@@ -21,15 +22,13 @@ type Outcome = { move: Move; result: MoveResult };
 
 /** At the bottom of the screen: what to do with the selected applicants. */
 export function MoveBar({
-  selected,
+  selection: { selected, dropped, select, clear, dismissDropped },
   stageLabels,
   userId,
-  onClear,
 }: {
-  selected: ListItem[];
+  selection: Selection;
   stageLabels: Record<Stage, string>;
   userId: string;
-  onClear: () => void;
 }) {
   const [to, setTo] = useState<Stage | null>(null);
   const [move, setMove] = useState<Move | null>(null);
@@ -44,6 +43,7 @@ export function MoveBar({
   }, [outcome, error]);
 
   const isSelecting = selected.length > 0;
+  const hasMessage = Boolean(outcome || error) || dropped.length > 0;
   const moving = selected.filter(({ stage }) => stage !== to);
   // What the last move did gives way to the next selection.
   if (isSelecting && outcome) setOutcome(null);
@@ -57,6 +57,9 @@ export function MoveBar({
 
   const submit = () => {
     if (!move) return;
+    // The list updates before the answer is here, and these are no surprise.
+    clear();
+    const restore = () => select(selected, true);
     startTransition(async () => {
       try {
         const result = await moveApplicantsAction({
@@ -69,16 +72,17 @@ export function MoveBar({
         });
         dialogRef.current?.close();
         if (!result) {
+          restore();
           setError(
             'No applicants were moved. Reload the page before trying again.',
           );
           return;
         }
-        onClear();
         setTo(null);
         setOutcome({ move, result });
       } catch {
         dialogRef.current?.close();
+        restore();
         setError(
           'The move could not be confirmed. Reload the page before trying again.',
         );
@@ -88,9 +92,9 @@ export function MoveBar({
 
   return (
     <>
-      {isSelecting || outcome || error ? (
+      {isSelecting || hasMessage ? (
         <section aria-label="Selected applicants" className="rv-action-bar">
-          {outcome || error ? (
+          {hasMessage ? (
             <div className="flex w-full items-start justify-between gap-6">
               <div ref={messageRef} tabIndex={-1} className="self-center">
                 {error ? (
@@ -101,6 +105,14 @@ export function MoveBar({
                 {outcome ? (
                   <OutcomeText outcome={outcome} stageLabels={stageLabels} />
                 ) : null}
+                {dropped.length > 0 ? (
+                  <p role="alert" className="wrap-anywhere">
+                    No longer selected:{' '}
+                    {dropped.map(({ name }) => name).join(', ')}. The list
+                    changed after you selected{' '}
+                    {dropped.length === 1 ? 'this applicant' : 'them'}.
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -108,6 +120,7 @@ export function MoveBar({
                 onClick={() => {
                   setOutcome(null);
                   setError(null);
+                  dismissDropped();
                 }}
               >
                 Dismiss
@@ -120,7 +133,7 @@ export function MoveBar({
                 <p role="status" className="font-semibold tabular-nums">
                   {selected.length} selected
                 </p>
-                <button type="button" className="rv-link" onClick={onClear}>
+                <button type="button" className="rv-link" onClick={clear}>
                   Clear selection
                 </button>
               </div>
@@ -179,9 +192,13 @@ export function MoveBar({
         </h2>
         {move ? (
           <>
-            <p className="ap-muted mt-3 wrap-anywhere">
-              {move.moving.map(({ name }) => name).join(', ')}
-            </p>
+            <ul className="mt-3 wrap-anywhere">
+              {move.moving.map(({ id, name, stage }) => (
+                <li key={id}>
+                  {name}, {stageLabels[stage]}
+                </li>
+              ))}
+            </ul>
             {move.already > 0 ? (
               <p className="mt-3">
                 {count(move.already, 'selected applicant')}{' '}

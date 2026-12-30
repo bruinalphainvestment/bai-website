@@ -137,14 +137,14 @@ export const applicationQuestion = defineType({
             allowOther &&
             options.some((option) => /^other(:|$)/i.test(option))
           ) {
-            return 'Remove the "Other" choice. "Add an Other Choice" already adds it.';
+            return 'Remove the “Other” choice. Add an “Other” Choice already adds it.';
           }
           return true;
         }),
     }),
     defineField({
       name: 'allowOther',
-      title: 'Add an "Other" Choice',
+      title: 'Add an “Other” Choice',
       type: 'boolean',
       initialValue: false,
       description: 'Adds a final choice with a text field.',
@@ -226,7 +226,7 @@ export const applicationQuestion = defineType({
           if (min >= max) return 'The highest number must be above the lowest.';
           return max - min < MAX_SCALE_POINTS
             ? true
-            : `Use at most ${MAX_SCALE_POINTS} points, or choose the "Number" type.`;
+            : `Use at most ${MAX_SCALE_POINTS} points, or choose the “Number” type.`;
         }),
       fields: [
         defineField({ name: 'min', title: 'Lowest Number', type: 'number' }),
@@ -235,13 +235,13 @@ export const applicationQuestion = defineType({
           name: 'minLabel',
           title: 'Label for the Lowest',
           type: 'string',
-          description: 'Optional, such as "Not at all".',
+          description: 'Optional, such as “Not at all”.',
         }),
         defineField({
           name: 'maxLabel',
           title: 'Label for the Highest',
           type: 'string',
-          description: 'Optional, such as "Very much".',
+          description: 'Optional, such as “Very much”.',
         }),
       ],
     }),

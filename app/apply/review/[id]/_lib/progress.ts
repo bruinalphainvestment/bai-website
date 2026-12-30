@@ -7,6 +7,7 @@ import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
 import type { ListItem } from '../../_lib/list';
 import { isUnscored, roundFor } from '../../_lib/queue';
+import type { ReviewEntry } from '../../_lib/review-store';
 
 /** By the round each applicant is in. Applicants with a decision are in none. */
 export type RoundIds = Record<
@@ -25,16 +26,33 @@ export function idsByRound(
   });
 }
 
+/** A save this close to the moment the ids were read may be just too late for them. */
+const MARGIN_MS = 10_000;
+
 /**
- * The ids left to score. `isScoredHere` knows the scores this tab gave since
- * the page was made, which may still be on their way to the server.
+ * Whether this tab has a score that counts although the ids lack it. One that
+ * isn't stored yet always does. A stored one does until newer ids are here:
+ * those know it, or know that it was cleared on another device.
  */
+export function isScoredHere(
+  local: Pick<ReviewEntry, 'score' | 'status' | 'savedAt'> | null,
+  /** When the server started to read the ids. */
+  idsReadAt: string,
+): boolean {
+  if (!local || local.score === null) return false;
+  return (
+    local.status !== 'saved' ||
+    Date.parse(local.savedAt ?? '') > Date.parse(idsReadAt) - MARGIN_MS
+  );
+}
+
+/** The ids left to score, without those that have a score in this tab. */
 export function findUnscored(
   roundIds: RoundIds,
-  isScoredHere: (id: string, round: ReviewRound) => boolean,
+  hasScoreHere: (id: string, round: ReviewRound) => boolean,
 ): string[] {
   return REVIEW_ROUNDS.flatMap((round) =>
-    roundIds[round].unscored.filter((id) => !isScoredHere(id, round)),
+    roundIds[round].unscored.filter((id) => !hasScoreHere(id, round)),
   );
 }
 

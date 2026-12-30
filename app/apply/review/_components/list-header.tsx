@@ -23,7 +23,7 @@ export function ListHeader({
           <div className="mt-2 flex items-center gap-3">
             <p className="tabular-nums">
               {scored === total
-                ? 'All applications scored'
+                ? 'Scoring complete'
                 : `${scored} of ${total} scored`}
             </p>
             {scored < total ? (

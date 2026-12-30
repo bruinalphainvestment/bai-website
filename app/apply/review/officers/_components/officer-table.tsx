@@ -63,7 +63,7 @@ export function OfficerTable({
                 {isFixed || isMe ? (
                   <span className="rv-small ap-muted">
                     {isFixed
-                      ? 'Can’t be changed here'
+                      ? 'Cannot be changed here'
                       : 'Another admin can change your role'}
                   </span>
                 ) : (

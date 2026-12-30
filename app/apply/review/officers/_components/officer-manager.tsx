@@ -20,11 +20,12 @@ const REASONS: Record<Reason, string> = {
   invalid: 'Enter a complete email address, such as name@g.ucla.edu.',
   exists: 'This officer is already on the list. Change the role there.',
   missing: 'This officer is no longer on the list.',
-  self: 'You can’t remove yourself or change your own role. Ask another admin.',
+  self: 'You cannot remove yourself or change your own role. Ask another admin.',
   lastAdmin: 'This is the only admin. Make another officer an admin first.',
   fixed:
     'This admin is set in the server settings (PORTAL_ADMIN_EMAILS) and can only be changed there.',
   forbidden: 'You are no longer an admin. No change was made.',
+  account: 'No change was made. Reload the page before trying again.',
 };
 
 type Message = { isError: boolean; text: string };
@@ -32,9 +33,11 @@ type Message = { isError: boolean; text: string };
 export function OfficerManager({
   officers,
   myEmail,
+  userId,
 }: {
   officers: Officer[];
   myEmail: string;
+  userId: string;
 }) {
   const [isPending, startTransition] = useTransition();
   /** About a change in the list. The form shows its own. */
@@ -57,7 +60,7 @@ export function OfficerManager({
         failure = result.ok ? null : REASONS[result.reason];
       } catch {
         failure =
-          'The change couldn’t be saved. Check your connection and try again.';
+          'The change could not be saved. Check your connection and try again.';
       }
       if (failure) onError(failure);
       else setMessage({ isError: false, text: done });
@@ -73,7 +76,10 @@ export function OfficerManager({
         onAdd={(officer, onDone) =>
           run(
             async () => {
-              const result = await addOfficerAction(officer);
+              const result = await addOfficerAction({
+                account: userId,
+                ...officer,
+              });
               if (result.ok) onDone();
               return result;
             },
@@ -103,7 +109,7 @@ export function OfficerManager({
           isPending={isPending}
           onChangeRole={({ email, name }, role) =>
             run(
-              () => changeRoleAction({ email, role }),
+              () => changeRoleAction({ account: userId, email, role }),
               `${name ?? email} is now ${role === 'admin' ? 'an admin' : 'a reviewer'}.`,
               inList,
             )
@@ -142,7 +148,7 @@ export function OfficerManager({
               if (!removing) return;
               const { email, name } = removing;
               run(
-                () => removeOfficerAction(email),
+                () => removeOfficerAction({ account: userId, email }),
                 `Removed ${name ?? email}.`,
                 inList,
               );

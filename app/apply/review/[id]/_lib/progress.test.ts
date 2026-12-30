@@ -7,7 +7,13 @@ import {
   type Stage,
 } from '@/lib/portal/types';
 
-import { countScored, findUnscored, idsByRound, nextAfter } from './progress';
+import {
+  countScored,
+  findUnscored,
+  idsByRound,
+  isScoredHere,
+  nextAfter,
+} from './progress';
 
 function item(id: string, stage: Stage, scoredIn: ReviewRound[] = []) {
   return {
@@ -47,6 +53,38 @@ describe('findUnscored', () => {
     expect(
       findUnscored(roundIds, (_, round) => round === 'finalRound'),
     ).toEqual(['a', 'c']);
+  });
+});
+
+describe('isScoredHere', () => {
+  const readAt = '2027-01-11T12:00:00.000Z';
+  const local = (
+    status: 'saved' | 'saving' | 'unsaved' | 'failed',
+    savedAt: string | null,
+    score: number | null = 4,
+  ) => ({ status, savedAt, score });
+  const before = '2027-01-11T11:00:00.000Z';
+  const after = '2027-01-11T12:00:01.000Z';
+
+  it('trusts a stored score only until newer ids are here', () => {
+    expect(isScoredHere(local('saved', after), readAt)).toBe(true);
+    expect(isScoredHere(local('saved', before), readAt)).toBe(false);
+    // Stored while the ids were being read, so they may lack it.
+    expect(
+      isScoredHere(local('saved', '2027-01-11T11:59:59.900Z'), readAt),
+    ).toBe(true);
+  });
+
+  it('always counts a score that is not stored yet', () => {
+    for (const status of ['saving', 'unsaved', 'failed'] as const) {
+      expect(isScoredHere(local(status, before), readAt)).toBe(true);
+      expect(isScoredHere(local(status, null), readAt)).toBe(true);
+    }
+  });
+
+  it('counts nothing without a score', () => {
+    expect(isScoredHere(null, readAt)).toBe(false);
+    expect(isScoredHere(local('saved', after, null), readAt)).toBe(false);
   });
 });
 

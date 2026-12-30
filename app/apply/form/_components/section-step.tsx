@@ -148,9 +148,7 @@ export function SectionStep({
               </button>
             </p>
           ) : uploading ? (
-            <p className="ap-muted mt-5">
-              A file is still uploading. You can continue in the meantime.
-            </p>
+            <p className="ap-muted mt-5">A file is still uploading.</p>
           ) : null}
         </div>
       </div>

@@ -234,6 +234,10 @@ function SignIn({
   // Before applications open there is nothing for an applicant to sign in to;
   // officers use the link in the header.
   if (state !== 'open' && state !== 'closed') return null;
+  const help =
+    state === 'open'
+      ? landing.signInHelp
+      : 'Sign in with the Google account you used to apply.';
   return (
     <div className="mt-7">
       <SignInButton
@@ -243,9 +247,7 @@ function SignIn({
         }
       />
       <div className="mt-4 text-[0.9375rem]">
-        {landing.signInHelp ? (
-          <p className="ap-muted">{landing.signInHelp}</p>
-        ) : null}
+        {help ? <p className="ap-muted">{help}</p> : null}
         <p>
           <Link
             href="/privacy"

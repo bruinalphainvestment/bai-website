@@ -45,16 +45,31 @@ export default async function ReleasePage() {
   return (
     <ReviewShell viewer={viewer} active="release">
       <h1 className="ap-display rv-title">Release decisions</h1>
-      <p className="mt-2 mb-6 max-w-[68ch]">
-        Applicants see a new stage only after it is released.{' '}
-        {isEmailSetUp
-          ? 'Each applicant is also emailed. The email does not state the decision.'
-          : 'Email is not set up, so applicants are not notified.'}
-      </p>
+      <div className="mt-2 mb-6 max-w-[68ch]">
+        <p>
+          Applicants see a new stage only after it is released.
+          {isEmailSetUp
+            ? ' Each applicant is also emailed. The email does not state the decision.'
+            : null}
+        </p>
+        {isEmailSetUp ? null : (
+          <p className="ap-muted">
+            Email is not set up. Applicants see decisions when they sign in.
+          </p>
+        )}
+      </div>
       {isEmailSetUp ? (
-        <EmailNotice undelivered={findUndelivered(items)} isEmailSetUp />
+        <EmailNotice
+          undelivered={findUndelivered(items)}
+          isEmailSetUp
+          userId={viewer.userId}
+        />
       ) : null}
-      <ReleaseForm groups={groups} isEmailSetUp={isEmailSetUp} />
+      <ReleaseForm
+        groups={groups}
+        isEmailSetUp={isEmailSetUp}
+        userId={viewer.userId}
+      />
     </ReviewShell>
   );
 }

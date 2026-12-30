@@ -59,10 +59,13 @@ async function readResponse(
   }
   // The request can succeed for a recipient who will never get it.
   if (lists(result?.permanent_bounces, to)) {
-    return { status: 'failed', error: 'permanent bounce' };
+    return { status: 'failed', error: 'the address rejected the email' };
   }
   if (lists(result?.suppressed_recipients, to)) {
-    return { status: 'failed', error: 'recipient suppressed' };
+    return {
+      status: 'failed',
+      error: 'the address is blocked by the mail service',
+    };
   }
   return { status: 'sent' };
 }

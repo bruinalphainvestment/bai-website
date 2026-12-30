@@ -59,7 +59,7 @@ function contentFor(
           <p className="font-semibold">Applications have closed.</p>
           <p className="mt-1">
             {state.submission
-              ? `Officers have the version you submitted on ${pacificMoment(state.submission.submittedAt)}. Later changes were not submitted.`
+              ? `The version you submitted on ${pacificMoment(state.submission.submittedAt)} is final. Any later changes were not submitted.`
               : 'This application was not submitted in time. Copy any answers you want to keep.'}
           </p>
           <p className="mt-2 flex flex-wrap gap-x-6">
@@ -133,8 +133,8 @@ function FormChanged({ store }: { store: DraftStore }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
       <p className="max-w-[52ch] flex-1 basis-64">
-        The form was updated after you opened it, so your answers are no longer
-        being saved. Reload to see the current questions and keep your answers.
+        The form was updated after you opened it, and your answers are no longer
+        being saved. Reload the page to continue.
       </p>
       <button
         type="button"

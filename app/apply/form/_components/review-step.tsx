@@ -14,15 +14,16 @@ import type { Step } from './step-nav';
 /** Beside the button, for as long as it hasn't gone through. */
 const SUBMIT_TROUBLE: Partial<Record<SubmitOutcome, string>> = {
   merged:
-    'These answers have not been submitted, because changes from another tab or device were added. Review them, then submit again.',
-  clash:
-    'These answers have not been submitted. Review the ones you kept, then submit again.',
+    'Not submitted. Changes from another tab or device were added. Review your answers, then submit again.',
+  clash: 'Not submitted. Review the answers you kept, then submit again.',
   formChanged:
-    'These answers have not been submitted, because the form was updated. Reload the page, review your answers, then submit again.',
+    'Not submitted. The form was updated. Reload the page, review your answers, then submit again.',
+  // Not "Not submitted": once they are signed out, the server can't say whether
+  // an earlier, unconfirmed try arrived.
   blocked:
-    'These answers could not be submitted. See the message at the bottom of the page.',
+    'Your submission could not be completed. See the message at the bottom of the page.',
   unreachable:
-    'Your submission could not be confirmed. Check your connection, then submit again; this does not create a duplicate.',
+    'Your submission could not be confirmed. Check your connection, then submit again.',
   uploading: 'A file is still uploading. Submit after it finishes.',
 };
 
@@ -160,9 +161,7 @@ export function ReviewStep({
       <div className="mt-10 border-t border-navy pt-8">
         {isUpToDate ? (
           <>
-            <p className="max-w-[56ch]">
-              Officers have this version. {canEdit}
-            </p>
+            {canEdit ? <p className="max-w-[56ch]">{canEdit}</p> : null}
             <Link href="/status" className="ap-button mt-6">
               View application status
             </Link>
@@ -173,8 +172,8 @@ export function ReviewStep({
               {!submission
                 ? canEdit
                 : state.block === 'closed'
-                  ? `Officers have the version you submitted on ${pacificMoment(submission.submittedAt)}.`
-                  : `Officers have the version you submitted on ${pacificMoment(submission.submittedAt)}. Resubmit to replace it.`}
+                  ? `The version you submitted on ${pacificMoment(submission.submittedAt)} is final.`
+                  : `Resubmitting replaces the version you submitted on ${pacificMoment(submission.submittedAt)}.`}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
               <button

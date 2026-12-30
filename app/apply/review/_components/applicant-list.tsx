@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 
 import { count } from '@/lib/portal/format';
-import { REVIEW_ROUNDS, type Stage } from '@/lib/portal/types';
+import type { Stage } from '@/lib/portal/types';
 
 import {
   countStages,
@@ -19,7 +19,7 @@ import {
   type ListItem,
   type Sort,
 } from '../_lib/list';
-import { progressOf } from '../_lib/queue';
+import { progressOf, shownRound } from '../_lib/queue';
 import { getStoredScores } from '../_lib/review-store';
 import { replaceAddress } from '../_lib/search-text';
 import { ApplicantTable } from './applicant-table';
@@ -34,7 +34,7 @@ import { useSelection } from './use-selection';
 const SORT_LABELS: Record<Sort, string> = {
   submitted: 'Newest first',
   name: 'Name',
-  myScore: 'My score',
+  myScore: 'Your score',
   average: 'Average',
 };
 
@@ -96,8 +96,8 @@ export function ApplicantList({
     filtersToSearch({ ...filters, ...patch }) + queryToHash(query);
   const change = (patch: Partial<Filters>) =>
     replaceAddress(`/review${linkWith(patch)}`);
-  const hasHidden = items.some((item) =>
-    REVIEW_ROUNDS.some((round) => item.rounds[round].isHidden),
+  const hasHidden = items.some(
+    (item) => item.rounds[shownRound(item)].isHidden,
   );
 
   return (
@@ -157,9 +157,7 @@ export function ApplicantList({
             scroll={false}
             className="rv-link"
           >
-            {filters.showAverages
-              ? 'Hide averages until I score'
-              : 'Show all averages'}
+            {filters.showAverages ? 'Hide averages' : 'Show all averages'}
           </Link>
         ) : null}
       </div>
@@ -168,7 +166,7 @@ export function ApplicantList({
         <div className="border-t border-(--ap-hairline) py-10">
           <p>
             {filters.unscored && !query.trim() && !filters.stage
-              ? 'You have scored every applicant.'
+              ? 'No applicants left to score.'
               : 'No applicants match.'}
           </p>
           <button
@@ -194,10 +192,9 @@ export function ApplicantList({
       )}
 
       <MoveBar
-        selected={selection.selected}
+        selection={selection}
         stageLabels={stageLabels}
         userId={userId}
-        onClear={selection.clear}
       />
     </>
   );

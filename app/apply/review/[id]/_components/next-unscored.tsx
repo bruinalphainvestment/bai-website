@@ -7,6 +7,7 @@ import { getLocal, subscribe } from '../../_lib/review-store';
 import {
   countScored,
   findUnscored,
+  isScoredHere,
   nextAfter,
   type RoundIds,
 } from '../_lib/progress';
@@ -26,16 +27,16 @@ export function useQueue(
   userId: string,
   place: ListPlace,
   roundIds: RoundIds,
+  idsReadAt: string,
 ): Queue {
   const { ids, search } = useListOrder(place);
   // As text, so that it only changes when the answer does.
   const unscored = useSyncExternalStore(
     subscribe,
     () =>
-      findUnscored(roundIds, (applicationId, round) => {
-        const local = getLocal({ userId, applicationId, round });
-        return local !== null && local.score !== null;
-      }).join(),
+      findUnscored(roundIds, (applicationId, round) =>
+        isScoredHere(getLocal({ userId, applicationId, round }), idsReadAt),
+      ).join(),
     () => findUnscored(roundIds, () => false).join(),
   ).split(',');
   const next = nextAfter(ids, unscored, place.id);

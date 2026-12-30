@@ -19,7 +19,7 @@ import { stageLabels } from './_lib/stages';
 
 export const metadata: Metadata = { title: 'Applicants | Review' };
 
-/** "Send again" works after it answers, in a batch that ends inside a minute. */
+/** "Resend emails" works after it answers, in a batch that ends inside a minute. */
 export const maxDuration = 60;
 
 export default async function ReviewPage({
@@ -35,7 +35,7 @@ export default async function ReviewPage({
       <ReviewShell viewer={viewer} active="applicants">
         <h1 className="ap-display rv-title">Applicants</h1>
         <p className="mt-4 max-w-prose">
-          No application cycle is current. Select one in the Studio under
+          There is no current application cycle. Select one in the Studio under
           Applications → Portal Page.
         </p>
       </ReviewShell>
@@ -57,6 +57,7 @@ export default async function ReviewPage({
         <EmailNotice
           undelivered={findUndelivered(items)}
           isEmailSetUp={emailConfig() !== null}
+          userId={viewer.userId}
         />
       ) : null}
     </>

@@ -6,7 +6,7 @@ export type ProgressStep = {
 
 const STATE_TEXT: Record<ProgressStep['state'], string> = {
   done: 'Completed',
-  current: 'Current stage',
+  current: 'Current',
   upcoming: 'Upcoming',
 };
 

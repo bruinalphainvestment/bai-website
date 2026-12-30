@@ -16,6 +16,7 @@ const RESULTS: Record<RetryResult, string> = {
   wait: 'The mail service is busy. Try again in a minute.',
   notSent: 'The email was not sent. Try again in a few minutes.',
   nothingToDo: 'This email was already sent or is being sent.',
+  refused: 'The email was not sent. Reload the page before trying again.',
 };
 
 function describe({ status, sentAt }: Email): string {
@@ -47,11 +48,13 @@ export function EmailList({
   emails,
   labels,
   isAdmin,
+  userId,
 }: {
   applicationId: string;
   emails: Email[];
   labels: Record<Stage, string>;
   isAdmin: boolean;
+  userId: string;
 }) {
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -60,7 +63,11 @@ export function EmailList({
     startTransition(async () => {
       setMessage(null);
       try {
-        const result = await retryEmailAction({ applicationId, emailId });
+        const result = await retryEmailAction({
+          account: userId,
+          applicationId,
+          emailId,
+        });
         setMessage(RESULTS[result]);
       } catch {
         setMessage('The request failed. Check your connection and try again.');
@@ -80,7 +87,9 @@ export function EmailList({
             <p>{title(email.kind, labels)}</p>
             <p className="rv-small ap-muted">
               {describe(email)}
-              {email.error ? ` (${email.error})` : null}
+              {email.error && email.status !== 'unknown'
+                ? ` (${email.error})`
+                : null}
             </p>
             {isAdmin && email.status !== 'sent' ? (
               <button

@@ -29,6 +29,8 @@ type Props = {
   place: ListPlace;
   /** Who this officer has scored, and who not. */
   roundIds: RoundIds;
+  /** When the server started to read those. */
+  idsReadAt: string;
   reviews: Record<ReviewRound, RoundReviews>;
   initialRound: ReviewRound;
   isAdmin: boolean;
@@ -59,6 +61,7 @@ export function Workspace({
   userId,
   place,
   roundIds,
+  idsReadAt,
   reviews,
   initialRound,
   isAdmin,
@@ -70,7 +73,7 @@ export function Workspace({
   const [round, setRound] = useState(initialRound);
   const target = { userId, applicationId, round };
   const { entry } = useReview(target, reviews[round].mine);
-  const queue = useQueue(userId, place, roundIds);
+  const queue = useQueue(userId, place, roundIds, idsReadAt);
 
   const findMissedSaves = useCallback(
     () =>

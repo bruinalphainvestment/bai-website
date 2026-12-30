@@ -3,7 +3,7 @@
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
-import { requireAdmin, requireOfficer } from '@/lib/portal/access';
+import { isPageOf, requireAdmin, requireOfficer } from '@/lib/portal/access';
 import { getApplication } from '@/lib/portal/data/applicants';
 import {
   addOfficer,
@@ -26,35 +26,39 @@ import { STAGES } from '@/lib/portal/types';
 
 /**
  * Anyone can call these with anything, so each checks who is asking and what
- * they sent. Someone without the role gets the same 404 a page gives.
+ * they sent. Someone without the role gets the same 404 a page gives. Each is
+ * also told whose page asks, and changes nothing when that is someone else's.
  */
+
+const pageSchema = z.object({
+  /** Whose page asks. Someone else may have signed in since. */
+  account: z.string(),
+});
 
 const stageSchema = z.object({
   applicationId: z.guid(),
   stage: z.enum(STAGES),
 });
+const setStageSchema = pageSchema.extend(stageSchema.shape);
 
+/** False, with nothing changed, when the input or the account is wrong. */
 export async function setStageAction(
-  input: z.input<typeof stageSchema>,
+  input: z.input<typeof setStageSchema>,
 ): Promise<boolean> {
   const viewer = await requireOfficer();
-  const parsed = stageSchema.safeParse(input);
-  if (!parsed.success) return false;
+  const parsed = setStageSchema.safeParse(input);
+  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return false;
   const { applicationId, stage } = parsed.data;
   const isSaved = await setStage(viewer, applicationId, stage);
   refresh();
   return isSaved;
 }
 
-/** Applications, each with the stage the officer saw. */
-const applicationsSchema = z.array(stageSchema).min(1).max(2000);
-
-const moveSchema = z.object({
-  /** Whose page asks. Someone else may have signed in since. */
-  account: z.string(),
-  applications: applicationsSchema,
-  to: z.enum(STAGES),
+/** With applications, each with the stage the officer saw. */
+const applicationsSchema = pageSchema.extend({
+  applications: z.array(stageSchema).min(1).max(2000),
 });
+const moveSchema = applicationsSchema.extend({ to: z.enum(STAGES) });
 
 /** Null, with nothing moved, when the input or the account is wrong or no cycle is current. */
 export async function moveApplicantsAction(
@@ -62,7 +66,7 @@ export async function moveApplicantsAction(
 ): Promise<MoveResult | null> {
   const viewer = await requireOfficer();
   const parsed = moveSchema.safeParse(input);
-  if (!parsed.success || parsed.data.account !== viewer.userId) return null;
+  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return null;
   const cycle = await loadCurrentCycle();
   if (!cycle) return null;
   const { applications, to } = parsed.data;
@@ -74,39 +78,53 @@ export async function moveApplicantsAction(
 // Each action that sends emails reads the cycle again (`fresh: true`): an email
 // can't be taken back once it says the old words.
 
-/** Null when the input is wrong or no cycle is current. */
+/** Null, with nothing released, when the input or the account is wrong. */
 export async function releaseAction(
   input: z.input<typeof applicationsSchema>,
-): Promise<ReleaseResult | null> {
+): Promise<ReleaseResult | 'noCycle' | null> {
   const viewer = await requireAdmin();
   const parsed = applicationsSchema.safeParse(input);
-  if (!parsed.success) return null;
+  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
-  if (!cycle) return null;
-  const result = await releaseStages(viewer, cycle, parsed.data);
+  if (!cycle) return 'noCycle';
+  const result = await releaseStages(viewer, cycle, parsed.data.applications);
   refresh();
   return result;
 }
 
-/** Sends the emails that are known not to have gone out. Null when no cycle is current. */
-export async function resendAction(): Promise<{ requeued: number } | null> {
+/**
+ * Sends the emails that are known not to have gone out. Null, with nothing
+ * sent, when the account is wrong.
+ */
+export async function resendAction(
+  input: z.input<typeof pageSchema>,
+): Promise<{ requeued: number } | 'noCycle' | null> {
   const viewer = await requireAdmin();
+  const parsed = pageSchema.safeParse(input);
+  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
-  if (!cycle) return null;
+  if (!cycle) return 'noCycle';
   const { requeued } = await resendUndelivered(viewer, cycle);
   refresh();
   return { requeued };
 }
 
-const retrySchema = z.object({ applicationId: z.guid(), emailId: z.guid() });
+const retrySchema = pageSchema.extend({
+  applicationId: z.guid(),
+  emailId: z.guid(),
+});
 
-/** `wait`: the mail service is busy. `nothingToDo`: sent already, or being sent. */
+/**
+ * `wait`: the mail service is busy. `nothingToDo`: sent already, or being sent.
+ * `refused`: the input or the account is wrong.
+ */
 export type RetryResult =
   | 'sent'
   | 'skipped'
   | 'wait'
   | 'notSent'
-  | 'nothingToDo';
+  | 'nothingToDo'
+  | 'refused';
 
 function toRetryResult(status: EmailStatus | null): RetryResult {
   switch (status) {
@@ -127,7 +145,9 @@ export async function retryEmailAction(
 ): Promise<RetryResult> {
   const viewer = await requireAdmin();
   const parsed = retrySchema.safeParse(input);
-  if (!parsed.success) return 'nothingToDo';
+  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) {
+    return 'refused';
+  }
   const { applicationId, emailId } = parsed.data;
 
   // An application from an earlier cycle gets that cycle's email.
@@ -145,8 +165,11 @@ export async function retryEmailAction(
 
 export type OfficerActionResult =
   | OfficerChange
-  /** `exists`: use the list to change them. `forbidden`: no longer an admin. */
-  | { ok: false; reason: 'exists' | 'forbidden' };
+  /**
+   * `exists`: use the list to change them. `forbidden`: no longer an admin.
+   * `account`: the page was made for someone else.
+   */
+  | { ok: false; reason: 'exists' | 'forbidden' | 'account' };
 
 /** The admin's own role can go between the check above and the change itself. */
 async function orForbidden(
@@ -164,11 +187,13 @@ async function orForbidden(
   }
 }
 
-const roleSchema = z.object({
+const removeSchema = pageSchema.extend({
   email: z
     .string()
     .max(1000)
     .transform((email) => email.trim().toLowerCase()),
+});
+const roleSchema = removeSchema.extend({
   role: z.enum(['admin', 'reviewer']),
 });
 const officerSchema = roleSchema.extend({ name: z.string().max(1000) });
@@ -179,7 +204,8 @@ export async function addOfficerAction(
   const viewer = await requireAdmin();
   const parsed = officerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const officer = parsed.data;
+  const { account, ...officer } = parsed.data;
+  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
 
   return orForbidden(async () => {
     // Adding someone twice would quietly change their role and name.
@@ -196,7 +222,8 @@ export async function changeRoleAction(
   const viewer = await requireAdmin();
   const parsed = roleSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const { email, role } = parsed.data;
+  const { account, email, role } = parsed.data;
+  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
 
   return orForbidden(async () => {
     const officers = await listOfficers(viewer);
@@ -209,9 +236,12 @@ export async function changeRoleAction(
 }
 
 export async function removeOfficerAction(
-  email: string,
+  input: z.input<typeof removeSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  if (typeof email !== 'string') return { ok: false, reason: 'invalid' };
+  const parsed = removeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+  const { account, email } = parsed.data;
+  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
   return orForbidden(() => removeOfficer(viewer, email));
 }

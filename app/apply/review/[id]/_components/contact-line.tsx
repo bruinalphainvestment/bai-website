@@ -8,7 +8,7 @@ import { FileLink } from './file-link';
 
 /** How to reach the applicant, and what they sent along. */
 export function ContactLine({
-  reading: { facts, contacts },
+  reading: { facts, isInBar, contacts },
   email,
   submittedAt,
   answers,
@@ -25,8 +25,14 @@ export function ContactLine({
 }) {
   return (
     <div className="rv-contact rv-small">
-      {/* A wide screen has these in the bar. */}
-      {facts ? <p className="font-semibold lg:hidden">{facts}</p> : null}
+      {/* A wide screen has these in the bar when they fit there. */}
+      {facts ? (
+        <p
+          className={`font-semibold wrap-anywhere ${isInBar ? 'lg:hidden' : ''}`}
+        >
+          {facts}
+        </p>
+      ) : null}
       <ul>
         <li>
           <a href={`mailto:${email}`} className="rv-plain">
@@ -38,7 +44,12 @@ export function ContactLine({
             key={question.key}
             data-in-pane={question.key === resumeKey || undefined}
           >
-            {label ? <span className="ap-muted">{label}: </span> : null}
+            {label ? (
+              <span className="ap-muted">
+                {label}
+                {/[?:]$/.test(label) ? ' ' : ': '}
+              </span>
+            ) : null}
             <Contact
               question={question}
               value={String(answers[question.key])}

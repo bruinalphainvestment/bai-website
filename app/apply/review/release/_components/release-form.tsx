@@ -18,9 +18,11 @@ import { OutcomeReport, type Outcome } from './outcome-report';
 export function ReleaseForm({
   groups,
   isEmailSetUp,
+  userId,
 }: {
   groups: Group[];
   isEmailSetUp: boolean;
+  userId: string;
 }) {
   const [picks, setPicks] = useState<Picks>(new Map());
   /** Names of applicants whose stage changed after they were selected. */
@@ -85,16 +87,21 @@ export function ReleaseForm({
     setPicks(new Map());
     startTransition(async () => {
       try {
-        const result = await releaseAction(
-          confirming.flatMap(({ stage, applicants }) =>
+        const result = await releaseAction({
+          account: userId,
+          applications: confirming.flatMap(({ stage, applicants }) =>
             applicants.map(({ id }) => ({ applicationId: id, stage })),
           ),
-        );
+        });
         dialogRef.current?.close();
-        if (!result) {
+        if (!result || result === 'noCycle') {
           setPicks(picks);
           setError(
-            'No decisions were released. No application cycle is current.',
+            `No decisions were released. ${
+              result
+                ? 'There is no current application cycle.'
+                : 'Reload the page before trying again.'
+            }`,
           );
           return;
         }

@@ -184,8 +184,8 @@ export function ReviewPanel({
         {entry.isMerged ? (
           <div role="alert" className="rv-notice rv-small mt-2">
             <p>
-              These notes were also changed in another window or device. Edit
-              the two versions above into one.
+              These notes were also changed in another tab or device. Combine
+              the two versions above.
             </p>
             <button
               type="button"
@@ -244,12 +244,11 @@ function ScoreChoice({
   other: number | null;
   onChoose: (score: number | null) => void;
 }) {
-  const say = (score: number | null) => score ?? 'no score';
   return (
     <div role="alert" className="rv-notice rv-small mt-3">
       <p>
-        You gave {say(here)} here and {say(other)} in another window or device.
-        Select the one to keep.
+        Score here: {here ?? 'none'}. Score in another tab or device:{' '}
+        {other ?? 'none'}. Select one to keep.
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {[here, other].map((score) => (
@@ -259,7 +258,7 @@ function ScoreChoice({
             className="rv-button"
             onClick={() => onChoose(score)}
           >
-            Keep {say(score)}
+            Keep {score ?? 'no score'}
           </button>
         ))}
       </div>

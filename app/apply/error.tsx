@@ -18,7 +18,7 @@ export default function PortalError({
       <main id="main-content" className="ap-shell pt-10 md:pt-16">
         <h1 className="ap-display ap-title">This page could not be loaded</h1>
         <p className="ap-lead mt-5 max-w-[46ch]">
-          An error occurred. Saved answers are not affected.
+          Saved answers are not affected.
         </p>
         <button
           type="button"

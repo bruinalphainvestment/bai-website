@@ -5,6 +5,8 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db';
 import { portalApplication } from '../db/schema';
 import { portalUrl } from '../env';
+import { DEFAULT_STAGES } from '../form/defaults';
+import { loadCycle } from '../form/load';
 import { toPacific } from '../format';
 import {
   REVIEW_ROUNDS,
@@ -47,6 +49,8 @@ export async function exportApplications(
 ): Promise<string> {
   // Checks the role before anything is read.
   const items = await listApplications(viewer, cycleId);
+  // The club's own names for them, or the usual ones when the cycle is gone.
+  const stages = (await loadCycle(cycleId))?.stages ?? DEFAULT_STAGES;
   const db = await getDb();
   const rows = await db
     .select({
@@ -91,8 +95,8 @@ export async function exportApplications(
       'Name',
       'Email',
       'Submitted (Pacific)',
-      'Stage',
-      'Released stage',
+      'Stage (internal)',
+      'Stage (released to applicant)',
       ...REVIEW_ROUNDS.map((round) => ROUND_LABELS[round]),
       ...labels.values(),
     ],
@@ -102,8 +106,8 @@ export async function exportApplications(
         item.name,
         item.email,
         toPacific(new Date(item.submittedAt)),
-        item.stage,
-        item.releasedStage,
+        stages[item.stage].label,
+        item.releasedStage && stages[item.releasedStage].label,
         ...REVIEW_ROUNDS.map((round) => {
           const { average, myScore } = item.rounds[round];
           if (average === null) return null;

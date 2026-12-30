@@ -271,8 +271,8 @@ function SubmittedNotice({
         <>
           <p className="font-semibold">You have unsubmitted changes.</p>
           <p>
-            Officers have the version you submitted on{' '}
-            {pacificMoment(submittedAt)}.
+            Officers will see the version you submitted on{' '}
+            {pacificMoment(submittedAt)} until you resubmit.
           </p>
           <button type="button" className="ap-text-button" onClick={onReview}>
             Review and resubmit
@@ -280,8 +280,8 @@ function SubmittedNotice({
         </>
       ) : (
         <p>
-          You submitted this application on {pacificMoment(submittedAt)}. If you
-          edit it, submit it again.
+          You submitted this application on {pacificMoment(submittedAt)}. Any
+          changes must be resubmitted.
         </p>
       )}
     </div>

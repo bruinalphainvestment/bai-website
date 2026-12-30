@@ -11,13 +11,13 @@ function describe(entry: HistoryEntry, labels: Record<Stage, string>): string {
     case 'resubmit':
       return 'Application resubmitted';
     case 'review':
-      return `${ROUND_LABELS[entry.round]} round reviewed by ${entry.actor}`;
+      return `${ROUND_LABELS[entry.round]} review saved by ${entry.actor}`;
     case 'stage':
       return `Stage changed ${entry.from ? `from ${labels[entry.from]} ` : ''}to ${labels[entry.to]} by ${entry.actor}`;
     case 'release':
       return `${labels[entry.to]} released by ${entry.actor}`;
     case 'emailRetry':
-      return `Email resent by ${entry.actor}`;
+      return `Email resend requested by ${entry.actor}`;
   }
 }
 

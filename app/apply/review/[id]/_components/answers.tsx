@@ -111,7 +111,7 @@ function Answer({
       );
     case 'file': {
       const file = files[value];
-      return file ? <FileLink file={file} /> : 'This file is missing.';
+      return file ? <FileLink file={file} /> : 'File not found';
     }
     default:
       return <span className="whitespace-pre-line">{value}</span>;
@@ -122,8 +122,8 @@ function Scale({ value, scale }: { value: string; scale: Question['scale'] }) {
   if (!scale) return value;
   const { min, max, minLabel, maxLabel } = scale;
   const ends = [
-    minLabel && `${min} is ${minLabel}`,
-    maxLabel && `${max} is ${maxLabel}`,
+    minLabel && `${min}: ${minLabel}`,
+    maxLabel && `${max}: ${maxLabel}`,
   ].filter(Boolean);
   return (
     <>
