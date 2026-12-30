@@ -558,7 +558,7 @@ test('saves again after a failed save was undone', async () => {
   fates(tab, { save: OFFLINE });
   store.set('name', 'Lost');
   await pass(1_500);
-  expect(label()).toBe('Not saved, trying again');
+  expect(label()).toBe('Not saved, retrying');
   store.set('name', '');
   tab.fateOf = () => PROMPT;
   await pass(3_000);

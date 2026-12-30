@@ -82,7 +82,7 @@ describe('Studio validation', () => {
       { type: 'multiChoice', options: ['A', 'B'], maxChoices: 3 },
       /more than the number/,
     ],
-    [{ type: 'longText', minWords: 5, maxWords: 2 }, /at least the fewest/],
+    [{ type: 'longText', minWords: 5, maxWords: 2 }, /at least the minimum/],
     [{ type: 'shortText', minWords: 1.5 }, /whole number/],
     [{ type: 'longText', minWords: 10_000 }, /2000 words at most/],
     [{ type: 'scale' }, /lowest and highest/],

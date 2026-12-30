@@ -51,7 +51,7 @@ function OtherInput({
       aria-label={`Other, for “${question.label}”`}
       aria-invalid={error ? true : undefined}
       aria-describedby={describedBy({ question, error })}
-      placeholder="Tell us more"
+      placeholder="Please specify"
       value={otherText(value)}
       onChange={(event) => onChange(OTHER_PREFIX + event.target.value)}
       onBlur={onBlur}
@@ -196,8 +196,8 @@ export function MultiChoiceField(props: FieldProps<string[]>) {
       {maxChoices === null ? null : (
         <p id={countId} role="status" className="ap-muted mt-3 text-[0.9375rem]">
           {isFull
-            ? `That’s all ${maxChoices}. Clear one to choose another.`
-            : `Choose up to ${maxChoices}. ${value.length} chosen.`}
+            ? `${value.length} of ${maxChoices} selected. Clear one to choose another.`
+            : `Choose up to ${maxChoices}. ${value.length} selected.`}
         </p>
       )}
     </GroupField>
@@ -222,7 +222,7 @@ export function DropdownField(props: FieldProps<string>) {
         }}
         onBlur={onBlur}
       >
-        <option value="">Choose one</option>
+        <option value="">Choose an option</option>
         {question.options.map((option) => (
           <option key={option} value={option}>
             {option}

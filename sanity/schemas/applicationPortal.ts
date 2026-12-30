@@ -13,7 +13,7 @@ export const applicationPortal = defineType({
       type: 'reference',
       to: [{ type: 'applicationCycle' }],
       description:
-        'The cycle applicants see at apply.bruinalphainvestment.com. Publish the cycle first. Changing or clearing this hides everyone’s results for the old cycle, so wait until applicants have read theirs. Everything on this page and in every cycle is public, so never put applicant names or private links here.',
+        'The cycle shown at apply.bruinalphainvestment.com. Publish the cycle first. Changing or clearing this hides all results from the previous cycle, so wait until applicants have read them. Everything here and in every cycle is public: do not include applicant names or private links.',
     }),
     defineField({
       name: 'heading',
@@ -32,7 +32,7 @@ export const applicationPortal = defineType({
       name: 'steps',
       title: 'Steps',
       type: 'array',
-      description: 'How the process works, in order.',
+      description: 'The selection process, in order.',
       validation: (rule) => rule.max(8),
       of: [
         defineArrayMember({
@@ -67,7 +67,7 @@ export const applicationPortal = defineType({
       title: 'Sign-in Help',
       type: 'text',
       rows: 2,
-      description: 'Small text next to the sign-in button.',
+      description: 'Shown below the sign-in button.',
     }),
     defineField({
       name: 'upcomingMessage',
@@ -75,7 +75,7 @@ export const applicationPortal = defineType({
       type: 'text',
       rows: 2,
       description:
-        'Shown before the current cycle opens, and when no cycle is chosen.',
+        'Shown before the current cycle opens, and when no cycle is selected.',
       initialValue: DEFAULT_LANDING.upcomingMessage,
       validation: (rule) => rule.required(),
     }),
@@ -92,7 +92,7 @@ export const applicationPortal = defineType({
       title: 'Contact Email',
       type: 'string',
       description:
-        'Where applicants send questions. A club address, not a personal one.',
+        'The address applicants write to. Use a club address, not a personal one.',
       initialValue: DEFAULT_LANDING.contactEmail,
       validation: (rule) => rule.required().email(),
     }),

@@ -67,7 +67,7 @@ const REQUIRED_MESSAGE: Record<Question['type'], string> = {
   confirm: 'Check this box to continue.',
 };
 
-const STALE_CHOICE = 'That choice is no longer available. Choose again.';
+const STALE_CHOICE = 'This choice is no longer available. Choose again.';
 
 function isEmail(text: string): boolean {
   return (
@@ -91,7 +91,7 @@ function wordLimitError(question: Question, text: string): string | undefined {
     return `Write at least ${count(minWords, 'word')}. You have ${written}.`;
   }
   if (maxWords !== null && written > maxWords) {
-    return `Cut this to ${count(maxWords, 'word')} or fewer. You have ${written}.`;
+    return `Shorten this to ${count(maxWords, 'word')} or fewer. You have ${written}.`;
   }
   return undefined;
 }
@@ -124,14 +124,14 @@ function checkFormat(question: Question, text: string): Checked {
         ? { value: text }
         : {
             value: text,
-            error: 'Enter a full email address, like name@g.ucla.edu.',
+            error: 'Enter a full email address, such as name@g.ucla.edu.',
           };
     case 'phone':
       return isPhone(text)
         ? { value: text }
         : {
             value: text,
-            error: 'Enter a phone number with area code, like 310-555-0123.',
+            error: 'Enter a phone number with area code, such as 310-555-0123.',
           };
     case 'url': {
       const url = parseWebUrl(text);
@@ -139,13 +139,13 @@ function checkFormat(question: Question, text: string): Checked {
         ? { value: url }
         : {
             value: text,
-            error: 'Enter a full link, like https://linkedin.com/in/yourname.',
+            error: 'Enter a full link, such as https://linkedin.com/in/yourname.',
           };
     }
     case 'number':
       return /^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(text)
         ? { value: text }
-        : { value: text, error: 'Enter a number using digits only, like 3.8.' };
+        : { value: text, error: 'Enter a number using digits only, such as 3.8.' };
     default:
       return { value: text, error: wordLimitError(question, text) };
   }
@@ -177,7 +177,7 @@ function checkChoice(
   if (mode === 'draft' || capped.capError) return capped;
   const typed = capped.value.slice(OTHER_PREFIX.trimEnd().length).trim();
   if (isBlank(typed)) {
-    return { value: OTHER_PREFIX, error: 'Fill in your answer for "Other".' };
+    return { value: OTHER_PREFIX, error: 'Enter your answer for “Other”.' };
   }
   return { value: OTHER_PREFIX + typed };
 }

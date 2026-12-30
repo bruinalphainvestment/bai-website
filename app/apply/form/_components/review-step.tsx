@@ -14,16 +14,16 @@ import type { Step } from './step-nav';
 /** Beside the button, for as long as it hasn't gone through. */
 const SUBMIT_TROUBLE: Partial<Record<SubmitOutcome, string>> = {
   merged:
-    'These answers aren’t submitted yet. They were also changed in another tab or on another device, and we brought those changes in. Check your answers, then submit again.',
+    'These answers have not been submitted, because changes from another tab or device were added. Review them, then submit again.',
   clash:
-    'These answers aren’t submitted yet. Check the ones you kept, then submit again.',
+    'These answers have not been submitted. Review the ones you kept, then submit again.',
   formChanged:
-    'These answers aren’t submitted yet. The club changed this form. Reload the page, check your answers, then submit again.',
+    'These answers have not been submitted, because the form was updated. Reload the page, review your answers, then submit again.',
   blocked:
-    'We couldn’t submit these answers. The message at the bottom of the page says why.',
+    'These answers could not be submitted. See the message at the bottom of the page.',
   unreachable:
-    'We couldn’t confirm that your application went through. Check your connection and submit again. Submitting twice is fine.',
-  uploading: 'Your file is still uploading. Wait for it to finish, then submit.',
+    'Your submission could not be confirmed. Check your connection, then submit again; this does not create a duplicate.',
+  uploading: 'A file is still uploading. Submit after it finishes.',
 };
 
 export function ReviewStep({
@@ -99,13 +99,13 @@ export function ReviewStep({
   return (
     <div>
       <h1 id="step-heading" tabIndex={-1} className="ap-display ap-title">
-        {isUpToDate ? 'Your application' : 'Check your answers'}
+        {isUpToDate ? 'Submitted application' : 'Review your application'}
       </h1>
-      <p className="ap-muted mt-4 max-w-[60ch]">
-        {isUpToDate
-          ? `Submitted ${pacificMoment(submission.submittedAt)}.`
-          : 'This is what the club’s officers will read.'}
-      </p>
+      {isUpToDate ? (
+        <p className="ap-muted mt-4">
+          Submitted {pacificMoment(submission.submittedAt)}.
+        </p>
+      ) : null}
 
       {missing.length > 0 ? (
         <section className="ap-notice mt-8" data-tone="bad">
@@ -114,16 +114,15 @@ export function ReviewStep({
             tabIndex={-1}
             className="scroll-mt-24 font-semibold"
           >
-            {count(missing.length, 'question')}{' '}
-            {missing.length === 1 ? 'needs' : 'need'} your attention before you
-            can submit
+            {count(missing.length, 'question')} must be completed or corrected
+            before you submit
           </h2>
-          <ul className="mt-2">
+          <ul className="mt-1">
             {missing.map(({ question, step }) => (
               <li key={question.key}>
                 <button
                   type="button"
-                  className="ap-text-button py-1 leading-snug font-normal"
+                  className="ap-text-button py-1 leading-snug font-normal underline decoration-1"
                   onClick={() => onGo(step, question.key)}
                 >
                   {question.label}
@@ -134,10 +133,10 @@ export function ReviewStep({
         </section>
       ) : null}
 
-      <div className="mt-12 grid gap-14">
+      <div className="mt-10 grid gap-10">
         {sections.map((section, index) => (
           <section key={section.key}>
-            <div className="mb-4 flex items-baseline justify-between gap-6">
+            <div className="mb-2 flex items-baseline justify-between gap-6">
               <h2 className="ap-display ap-subtitle">{section.title}</h2>
               <button
                 type="button"
@@ -158,14 +157,14 @@ export function ReviewStep({
         ))}
       </div>
 
-      <div className="mt-14 border-t-2 border-navy pt-8">
+      <div className="mt-10 border-t border-navy pt-8">
         {isUpToDate ? (
           <>
             <p className="max-w-[56ch]">
-              The officers have this version. {canEdit}
+              Officers have this version. {canEdit}
             </p>
             <Link href="/status" className="ap-button mt-6">
-              See your status
+              View application status
             </Link>
           </>
         ) : (
@@ -174,8 +173,8 @@ export function ReviewStep({
               {!submission
                 ? canEdit
                 : state.block === 'closed'
-                  ? `The officers have the version you submitted ${pacificMoment(submission.submittedAt)}.`
-                  : `The officers still have the version you submitted ${pacificMoment(submission.submittedAt)}. Resubmit to replace it.`}
+                  ? `Officers have the version you submitted on ${pacificMoment(submission.submittedAt)}.`
+                  : `Officers have the version you submitted on ${pacificMoment(submission.submittedAt)}. Resubmit to replace it.`}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
               <button
@@ -216,27 +215,27 @@ function Discard({ onDiscard }: { onDiscard: () => void }) {
         className="ap-text-button"
         onClick={() => setAsking(true)}
       >
-        Undo my changes
+        Discard changes
       </button>
     );
   }
   return (
     <span className="flex flex-wrap items-center gap-x-5">
-      <span>Go back to what you submitted?</span>
+      <span>Restore the version you submitted?</span>
       <button
         type="button"
         autoFocus
         className="ap-text-button"
         onClick={onDiscard}
       >
-        Yes, undo
+        Restore version
       </button>
       <button
         type="button"
         className="ap-text-button"
         onClick={() => setAsking(false)}
       >
-        Keep them
+        Keep changes
       </button>
     </span>
   );

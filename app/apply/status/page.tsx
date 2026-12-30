@@ -17,12 +17,11 @@ import type {
 import { AnswerList } from '../_components/answer-list';
 import { ArrowIcon, ChevronIcon } from '../_components/icons';
 import { Link } from '../_components/link';
-import { RisingPath, type PathStep } from '../_components/rising-path';
+import { Progress, type ProgressStep } from './_components/progress';
 import { StageAction } from './_components/stage-action';
-import { Welcome } from './_components/welcome';
 
 export const metadata: Metadata = {
-  title: 'Your status | Bruin Alpha Investment at UCLA',
+  title: 'Application status | Bruin Alpha Investment at UCLA',
 };
 
 /**
@@ -61,27 +60,25 @@ export default async function StatusPage() {
           application.answers,
           application.submittedAnswers,
         ) ? (
-          <div className="ap-notice mt-14 max-w-[44rem]">
-            <p className="font-semibold">
-              You have changes you haven’t resubmitted.
-            </p>
-            <p>The officers have the version below, without those changes.</p>
+          <div className="ap-notice mt-10 max-w-[44rem]">
+            <p className="font-semibold">You have unsubmitted changes.</p>
+            <p>Officers have the version below, without those changes.</p>
             <Link href="/form?step=review" className="ap-text-button">
               Review and resubmit
             </Link>
           </div>
         ) : null}
-        <section className="mt-16 max-w-[44rem]">
-          <p>Submitted {pacificMoment(application.submittedAt)}.</p>
-          {canEdit ? (
-            <p>
+        <section className="mt-10 max-w-[44rem]">
+          <div className="flex flex-wrap items-center justify-between gap-x-8">
+            <p>Submitted {pacificMoment(application.submittedAt)}.</p>
+            {canEdit ? (
               <Link href="/form" className="ap-text-button">
-                Edit your application
+                Edit application
               </Link>
-            </p>
-          ) : null}
+            ) : null}
+          </div>
           <Answered
-            summary="Your submission"
+            summary="Submitted application"
             sections={application.submittedForm ?? cycle.sections}
             answers={application.submittedAnswers}
             files={application.files}
@@ -94,27 +91,28 @@ export default async function StatusPage() {
 
 function StageMessage({ stage, cycle }: { stage: Stage; cycle: Cycle }) {
   const copy = cycle.stages[stage];
-  if (stage === 'accepted') return <Welcome copy={copy} />;
-
+  const isOffer = stage === 'accepted';
   return (
-    <section className="ap-shell pt-14 md:pt-24">
-      <h1
-        className={`ap-display max-w-[18ch] ${
-          stage === 'rejected'
-            ? 'ap-title'
-            : 'text-[clamp(2.5rem,1.6rem+4vw,4.5rem)]'
-        }`}
+    <section className={isOffer ? 'ap-on-navy' : undefined}>
+      <div
+        className={`ap-shell pt-10 md:pt-16 ${isOffer ? 'pb-12 md:pb-16' : ''}`}
       >
-        {copy.heading}
-      </h1>
-      <p className="ap-lead ap-prose mt-6 max-w-[52ch]">{copy.body}</p>
-      <StageAction copy={copy} />
-      {isUndecided(stage) ? (
-        <div className="mt-14 min-[60rem]:mt-6">
-          <h2 className="sr-only">Where your application is</h2>
-          <RisingPath steps={pathFor(stage, cycle)} />
-        </div>
-      ) : null}
+        <h1
+          className={`ap-display ${
+            isOffer ? 'text-[clamp(2.625rem,1.6rem+4vw,4.5rem)]' : 'ap-title'
+          }`}
+        >
+          {copy.heading}
+        </h1>
+        <p className="ap-lead ap-prose mt-5 max-w-[56ch]">{copy.body}</p>
+        <StageAction copy={copy} />
+        {isUndecided(stage) ? (
+          <div className="mt-10">
+            <h2 className="sr-only">Application progress</h2>
+            <Progress steps={progressFor(stage, cycle)} />
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -127,7 +125,7 @@ function isUndecided(stage: Stage): boolean {
 }
 
 /** Shown only before a decision, so it never says how someone got to one. */
-function pathFor(stage: Stage, cycle: Cycle): PathStep[] {
+function progressFor(stage: Stage, cycle: Cycle): ProgressStep[] {
   const current = PATH.indexOf(stage);
   return [
     ...PATH.map((each, index) => ({
@@ -156,7 +154,7 @@ function Answered({
   files: MyApplication['files'];
 }) {
   return (
-    <details className="ap-details mt-6">
+    <details className="ap-details mt-4">
       <summary>
         {summary}
         <ChevronIcon />
@@ -199,41 +197,41 @@ function NotSubmitted({
   );
   const hasStarted = answered > 0;
 
-  let heading = 'Applications aren’t open yet';
+  let heading = 'Application status';
   let body = upcomingMessage;
   if (cycle && state === 'open') {
     heading = hasStarted
-      ? 'You haven’t submitted yet'
-      : 'You haven’t started yet';
+      ? 'Your application has not been submitted'
+      : 'You have not started an application';
     body = hasStarted
-      ? `You’ve answered ${answered} of ${count(questions, 'question')}.`
-      : 'Your status will be here once you submit an application.';
+      ? `You have answered ${answered} of ${count(questions, 'question')}.`
+      : 'Your status will appear here after you submit an application.';
     if (cycle.closesAt) {
       body += ` Applications close ${pacificMoment(cycle.closesAt)}.`;
     }
   } else if (cycle && state === 'closed') {
     heading = hasStarted
-      ? 'Your application wasn’t submitted'
-      : 'We don’t have an application from you';
+      ? 'Your application was not submitted'
+      : 'No application on file';
     body = hasStarted
-      ? `You started one, but ${cycle.title} applications closed before you submitted it.`
+      ? `You started an application but did not submit it before ${cycle.title} applications closed.`
       : `${cycle.title} applications are closed.`;
   }
 
   return (
-    <div className="ap-shell pt-14 md:pt-24">
-      <h1 className="ap-display ap-title max-w-[20ch]">{heading}</h1>
+    <div className="ap-shell pt-10 md:pt-16">
+      <h1 className="ap-display ap-title">{heading}</h1>
       <p className="ap-lead ap-prose mt-5 max-w-[52ch]">{body}</p>
       {state === 'open' ? (
         <Link href="/form" className="ap-button mt-8 max-[26rem]:w-full">
-          {hasStarted ? 'Continue your application' : 'Start your application'}
+          {hasStarted ? 'Continue application' : 'Start application'}
           <ArrowIcon />
         </Link>
       ) : null}
       <p className="ap-muted mt-8 max-w-[60ch]">
-        You’re signed in as <span className="break-all">{email}</span>. If you
-        applied with another account, sign out and use that one. Something not
-        right? Email{' '}
+        You are signed in as <span className="break-all">{email}</span>. If you
+        applied with a different account, sign out and sign in with that
+        account. For questions, email us at{' '}
         <a href={`mailto:${contactEmail}`} className="ap-link break-all">
           {contactEmail}
         </a>
@@ -242,7 +240,7 @@ function NotSubmitted({
       {cycle && application && hasStarted && state === 'closed' ? (
         <div className="mt-10 max-w-[44rem]">
           <Answered
-            summary="Your unsubmitted answers"
+            summary="Unsubmitted answers"
             sections={cycle.sections}
             answers={application.answers}
             files={application.files}

@@ -16,13 +16,13 @@ const TYPE_TITLES: Record<QuestionType, string> = {
   phone: 'Phone number',
   url: 'Link',
   number: 'Number',
-  singleChoice: 'Multiple choice (pick one)',
-  dropdown: 'Dropdown (pick one)',
-  multiChoice: 'Checkboxes (pick several)',
-  ranking: 'Rank the choices',
+  singleChoice: 'Multiple choice (one answer)',
+  dropdown: 'Dropdown (one answer)',
+  multiChoice: 'Checkboxes (several answers)',
+  ranking: 'Ranking',
   scale: 'Rating scale',
   file: 'File upload',
-  confirm: 'Checkbox to agree',
+  confirm: 'Agreement checkbox',
 };
 
 const MAX_SCALE_POINTS = 11;
@@ -65,7 +65,7 @@ export const applicationQuestion = defineType({
       type: 'text',
       rows: 2,
       description:
-        'The question as applicants read it. Leave out word limits and "optional": the form shows those from the settings below.',
+        'Shown to applicants. Omit word limits and “optional”: the form adds them from the settings below.',
       validation: (rule) => rule.required(),
     }),
     defineField({
@@ -80,7 +80,7 @@ export const applicationQuestion = defineType({
         })),
       },
       description:
-        'Changing this while applications are open clears answers that no longer fit.',
+        'Changing this while applications are open clears answers that do not match the new type.',
       validation: (rule) => rule.required(),
     }),
     defineField({
@@ -88,7 +88,7 @@ export const applicationQuestion = defineType({
       title: 'Required',
       type: 'boolean',
       initialValue: true,
-      description: 'When on, applicants cannot submit without an answer.',
+      description: 'Applicants cannot submit without an answer.',
     }),
     defineField({
       name: 'showInList',
@@ -96,7 +96,7 @@ export const applicationQuestion = defineType({
       type: 'boolean',
       initialValue: false,
       description:
-        'For short answers officers look for first, such as year and major. Two or three at most.',
+        'For short answers, such as year and major. Select two or three questions at most.',
     }),
     defineField({
       name: 'help',
@@ -110,7 +110,7 @@ export const applicationQuestion = defineType({
       title: 'Example Text',
       type: 'string',
       description:
-        'Optional. Gray text in the empty box. It disappears when someone types, so put instructions in Help Text.',
+        'Optional. Gray text in the empty field, hidden once the applicant types. Put instructions in Help Text.',
       hidden: hiddenUnless(TYPES_WITH_PLACEHOLDER),
     }),
     defineField({
@@ -119,7 +119,7 @@ export const applicationQuestion = defineType({
       type: 'array',
       of: [defineArrayMember({ type: 'string' })],
       description:
-        'Shown in this order. Renaming or removing a choice while applications are open clears it for anyone who picked it.',
+        'Shown in this order. Renaming or removing a choice while applications are open clears it for applicants who selected it.',
       hidden: hiddenUnless(TYPES_WITH_OPTIONS),
       validation: (rule) =>
         rule.custom<string[]>((value, { parent }) => {
@@ -147,12 +147,12 @@ export const applicationQuestion = defineType({
       title: 'Add an "Other" Choice',
       type: 'boolean',
       initialValue: false,
-      description: 'Adds a last choice with a box to type in.',
+      description: 'Adds a final choice with a text field.',
       hidden: hiddenUnless(TYPES_WITH_OTHER),
     }),
     defineField({
       name: 'maxChoices',
-      title: 'Most Choices Allowed',
+      title: 'Maximum Choices',
       type: 'number',
       description: 'Leave empty for no limit.',
       hidden: hiddenUnless(['multiChoice']),
@@ -171,7 +171,7 @@ export const applicationQuestion = defineType({
     }),
     defineField({
       name: 'minWords',
-      title: 'Fewest Words',
+      title: 'Minimum Words',
       type: 'number',
       description: 'Leave empty for no minimum.',
       hidden: hiddenUnless(TYPES_WITH_WORD_LIMITS),
@@ -184,12 +184,12 @@ export const applicationQuestion = defineType({
             return 'Use a whole number, 1 or more.';
           return value <= MAX_MIN_WORDS
             ? true
-            : `Ask for ${MAX_MIN_WORDS} words at most.`;
+            : `Require ${MAX_MIN_WORDS} words at most.`;
         }),
     }),
     defineField({
       name: 'maxWords',
-      title: 'Most Words',
+      title: 'Maximum Words',
       type: 'number',
       description: 'Leave empty for no maximum.',
       hidden: hiddenUnless(TYPES_WITH_WORD_LIMITS),
@@ -203,7 +203,7 @@ export const applicationQuestion = defineType({
           const { minWords } = parent as QuestionParent;
           return minWords === undefined || minWords <= value
             ? true
-            : 'This must be at least the fewest words.';
+            : 'This must be at least the minimum.';
         }),
     }),
     defineField({

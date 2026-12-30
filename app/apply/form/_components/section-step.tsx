@@ -84,7 +84,7 @@ export function SectionStep({
       }}
     >
       {isFirst && intro ? (
-        <p className="ap-lead ap-prose mb-10 max-w-[56ch]">{intro}</p>
+        <p className="ap-prose mb-8 max-w-[60ch]">{intro}</p>
       ) : null}
       <h1 id="step-heading" tabIndex={-1} className="ap-display ap-title">
         {section.title}
@@ -95,7 +95,7 @@ export function SectionStep({
         </p>
       ) : null}
 
-      <div className="mt-10 grid gap-12">
+      <div className="mt-8 grid gap-10">
         {questions.map((question) => {
           const { key } = question;
           const early = left.has(key) && isWorthSayingEarly(question, state);
@@ -118,7 +118,7 @@ export function SectionStep({
         })}
       </div>
 
-      <div className="mt-14 border-t border-[var(--ap-hairline)] pt-8">
+      <div className="mt-12 border-t border-[var(--ap-hairline)] pt-8">
         <div className="flex flex-col-reverse gap-x-8 gap-y-3 min-[26rem]:flex-row min-[26rem]:items-center">
           {onBack ? (
             <button
@@ -137,8 +137,8 @@ export function SectionStep({
         <div role="status">
           {showProblems && wrong.length > 0 ? (
             <p className="mt-5">
-              {count(wrong.length, 'question')} in this section still{' '}
-              {wrong.length === 1 ? 'needs' : 'need'} your attention.{' '}
+              {count(wrong.length, 'question')} in this section must be completed
+              or corrected.{' '}
               <button
                 type="button"
                 className="ap-text-button"
@@ -149,7 +149,7 @@ export function SectionStep({
             </p>
           ) : uploading ? (
             <p className="ap-muted mt-5">
-              Your file is still uploading. You can carry on while it does.
+              A file is still uploading. You can continue in the meantime.
             </p>
           ) : null}
         </div>

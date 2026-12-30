@@ -15,11 +15,10 @@ export default function PortalError({
   return (
     <>
       <HeaderBar />
-      <main id="main-content" className="ap-shell pt-14 md:pt-24">
-        <h1 className="ap-display ap-title">This page didn’t load</h1>
+      <main id="main-content" className="ap-shell pt-10 md:pt-16">
+        <h1 className="ap-display ap-title">This page could not be loaded</h1>
         <p className="ap-lead mt-5 max-w-[46ch]">
-          Something went wrong on our side. Answers that were saved are still
-          saved.
+          An error occurred. Saved answers are not affected.
         </p>
         <button
           type="button"
@@ -29,11 +28,11 @@ export default function PortalError({
           Try again
         </button>
         <p className="ap-muted mt-8 max-w-[52ch]">
-          If it keeps happening, email{' '}
+          If the error continues, email us at{' '}
           <a href={`mailto:${contactEmail}`} className="ap-link break-words">
             {contactEmail}
           </a>
-          {error.digest ? ` and include this code: ${error.digest}` : null}.
+          {error.digest ? ` and include the code ${error.digest}` : null}.
         </p>
       </main>
     </>

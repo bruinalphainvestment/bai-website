@@ -11,12 +11,12 @@ type Refusal = Exclude<
   'quota' | 'full'
 >;
 
-const TOO_LARGE = 'That file is over 4 MB. Upload a smaller one.';
+const TOO_LARGE = 'This file is over 4 MB. Upload a smaller file.';
 const REFUSALS: Record<Refusal, [status: number, message: string]> = {
-  closed: [403, 'Applications are not open right now.'],
-  question: [400, 'This question does not take a file. Reload the page.'],
+  closed: [403, 'Applications are not open.'],
+  question: [400, 'This question does not accept a file. Reload the page.'],
   size: [413, TOO_LARGE],
-  type: [415, 'Upload a PDF or a Word (.docx) file.'],
+  type: [415, 'Upload a PDF or Word (.docx) file.'],
 };
 
 /**
@@ -61,10 +61,10 @@ export async function POST(request: Request): Promise<Response> {
     if (reason !== 'quota' && reason !== 'full') {
       return jsonError(...REFUSALS[reason]);
     }
-    const help = `Email us at ${await loadContactEmail()} and we’ll help.`;
+    const help = `Email us at ${await loadContactEmail()} for assistance.`;
     return reason === 'quota'
-      ? jsonError(409, `You’ve reached the limit for uploads. ${help}`)
-      : jsonError(503, `We can’t take uploads right now. ${help}`);
+      ? jsonError(409, `You have reached the upload limit. ${help}`)
+      : jsonError(503, `Uploads are currently unavailable. ${help}`);
   }
   return json({ file: result.file }, 201);
 }

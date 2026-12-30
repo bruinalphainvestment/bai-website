@@ -45,7 +45,7 @@ export type UploadReply =
   | { ok: false; status: number; error: string };
 
 const UNREACHABLE =
-  'The upload didn’t go through. Check your connection and try again.';
+  'The upload failed. Check your connection and try again.';
 
 /** An XMLHttpRequest, because fetch can't report how much has been sent. */
 export function postFile(

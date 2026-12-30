@@ -119,7 +119,7 @@ function WordCount({
 
   let note = limitText(min, max);
   if (isOver) note = `${count(words - max, 'word')} over the limit`;
-  else if (words > 0 && isShort) note = `${count(min - words, 'word')} to go`;
+  else if (words > 0 && isShort) note = `${count(min - words, 'more word')} required`;
 
   // Read out only when it changes from too short to enough to too long.
   let spoken = '';

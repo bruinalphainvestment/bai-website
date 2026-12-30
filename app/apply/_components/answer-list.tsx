@@ -100,7 +100,7 @@ export function AnswerText({
             href={`/api/portal/files/${file.id}`}
             target="_blank"
             rel="noopener"
-            className="ap-link"
+            className="ap-quiet-link font-semibold"
           >
             {file.filename}
           </a>{' '}
@@ -113,7 +113,12 @@ export function AnswerText({
     case 'url': {
       const url = parseWebUrl(value);
       return url ? (
-        <a href={url} target="_blank" rel="noreferrer" className="ap-link">
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="ap-quiet-link font-semibold"
+        >
           {value}
         </a>
       ) : (

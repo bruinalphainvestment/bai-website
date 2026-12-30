@@ -32,22 +32,22 @@ export async function PortalFooter() {
       <div className="ap-footer">
         <ul className="ap-footer-links">
           <li>
-            <Link href="/privacy" className="ap-link">
-              Privacy
+            <Link href="/privacy" className="ap-quiet-link">
+              Privacy policy
             </Link>
           </li>
           <li>
-            <a href={`mailto:${email}`} className="ap-link">
+            <a href={`mailto:${email}`} className="ap-quiet-link">
               {email}
             </a>
           </li>
           <li>
-            <a href={DEFAULT_SITE_URL} className="ap-link">
-              About the club
+            <a href={DEFAULT_SITE_URL} className="ap-quiet-link">
+              Club website
             </a>
           </li>
         </ul>
-        <p className="ap-muted mt-5 max-w-[72ch]">{disclaimer}</p>
+        <p className="ap-muted mt-2 max-w-[72ch]">{disclaimer}</p>
       </div>
     </footer>
   );

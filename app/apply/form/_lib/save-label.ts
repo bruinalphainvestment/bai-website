@@ -15,8 +15,8 @@ export function saveLabel(state: DraftState): SaveLabel {
   }
   if (state.saving === 'retrying') {
     return isUnsaved
-      ? { text: 'Not saved, trying again', tone: 'bad' }
-      : { text: 'Can’t connect, trying again', tone: 'bad' };
+      ? { text: 'Not saved, retrying', tone: 'bad' }
+      : { text: 'Cannot connect, retrying', tone: 'bad' };
   }
   if (Object.values(state.uploads).some(isSending)) {
     return { text: 'Uploading', tone: 'calm' };

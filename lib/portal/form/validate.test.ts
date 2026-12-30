@@ -147,7 +147,7 @@ describe('text', () => {
     expect(check(limits, nWords(100)).error).toBeUndefined();
     expect(check(limits, nWords(200)).error).toBeUndefined();
     expect(check(limits, nWords(201)).error).toBe(
-      'Cut this to 200 words or fewer. You have 201.',
+      'Shorten this to 200 words or fewer. You have 201.',
     );
     expect(check(limits, nWords(1), 'draft').error).toBeUndefined();
     expect(check(limits, nWords(300), 'draft').error).toBeUndefined();
@@ -257,7 +257,7 @@ describe.each(['singleChoice', 'dropdown'] as const)('%s', (type) => {
   it('accepts only its own options', () => {
     expect(check(overrides, 'A')).toEqual({ value: 'A' });
     expect(check(overrides, 'C')).toEqual({
-      error: 'That choice is no longer available. Choose again.',
+      error: 'This choice is no longer available. Choose again.',
     });
     expect(check(overrides, 'C', 'draft')).toEqual({});
     expect(check({ ...overrides, required: true }, '').error).toBe(
@@ -270,7 +270,7 @@ describe.each(['singleChoice', 'dropdown'] as const)('%s', (type) => {
     const other = { ...overrides, allowOther: true };
     expect(check(other, 'Other:  C ')).toEqual({ value: 'Other: C' });
     expect(check(other, 'Other: ').error).toBe(
-      'Fill in your answer for "Other".',
+      'Enter your answer for “Other”.',
     );
     expect(check(other, 'Other: ', 'draft')).toEqual({ value: 'Other: ' });
     expect(check(other, 'C').error).toBeTruthy();

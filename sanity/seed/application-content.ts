@@ -50,7 +50,7 @@ export const applicationCycleDoc = {
   _type: 'applicationCycle',
   title: 'Winter 2027',
   intro:
-    'Thank you for your interest in Bruin Alpha Investment at UCLA. We want to get to know you, so answer in your own words. Your answers save as you go.',
+    'Complete every required question. Your progress is saved automatically, and you can edit your application until the deadline.',
   sections: [
     section('about-you', 'About You', [
       question('name', 'shortText', 'First and Last Name'),

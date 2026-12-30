@@ -132,8 +132,8 @@ Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainv
 **To change a question:** open the cycle, go to **Questions**, and edit it. Add, remove or drag questions to reorder them. Do this before applications open if you can:
 
 - Fixing a typo is always safe.
-- **Don't delete a question while applications are open.** People's draft answers to it are deleted as they keep working, and adding the question back doesn't bring them back. Applications already submitted keep their answers unless the person submits again.
-- Renaming or deleting a choice makes anyone who had picked it choose again.
+- **Don't delete a question while applications are open.** Draft answers to it are deleted as applicants keep working, and adding the question back does not restore them. Applications already submitted keep their answers unless the applicant submits again.
+- Renaming or deleting a choice makes applicants who had selected it choose again.
 
 **To extend the deadline:** change **Closes** and publish. The site follows within a minute.
 
@@ -141,7 +141,7 @@ Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainv
 
 1. An admin adds each officer at **Review → Officers**, using the exact Google account they sign in with.
 2. Officers read applications, give a score from 1 to 5, and write notes.
-3. Moving someone to another stage is private. Applicants see nothing until an admin **releases** it, which updates their status page and emails them that there is news. A release cannot be undone.
+3. Moving someone to another stage is private. Applicants see nothing until an admin **releases** it, which updates their status page and emails them that their status has changed. A release cannot be undone.
 
 ---
 

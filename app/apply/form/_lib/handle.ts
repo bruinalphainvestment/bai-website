@@ -56,10 +56,10 @@ async function handle<Body extends { account: string }>(
   if (!viewer) return json({ ok: false, reason: 'signedOut' }, 401);
 
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
-    return jsonError(413, 'Too large.');
+    return jsonError(413, 'Request too large.');
   }
   const body = schema.safeParse(await request.json().catch(() => null));
-  if (!body.success) return jsonError(400, 'Not understood.');
+  if (!body.success) return jsonError(400, 'Invalid request.');
   if (body.data.account !== viewer.userId) {
     return json({ ok: false, reason: 'account' }, 409);
   }

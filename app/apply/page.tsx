@@ -17,7 +17,6 @@ import type { Cycle, CycleState, Viewer } from '@/lib/portal/types';
 import { ArrowIcon } from './_components/icons';
 import { Link } from './_components/link';
 import { PortalHeader } from './_components/portal-header';
-import { RisingPath } from './_components/rising-path';
 import { SignInButton } from './_components/sign-in-button';
 
 export async function generateMetadata(
@@ -70,19 +69,19 @@ export default async function LandingPage({
       <PortalHeader viewer={viewer} />
       <main id="main-content">
         <section className="ap-on-navy">
-          <div className="ap-shell grid gap-x-16 gap-y-12 pt-12 pb-16 md:pt-20 md:pb-24 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-24">
+          <div className="ap-shell grid gap-x-16 gap-y-10 pt-10 pb-12 md:pt-16 md:pb-16 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-24">
             <div>
               <h1 className="ap-display text-[clamp(2.625rem,1.4rem+5vw,5.25rem)]">
                 {landing.heading}
               </h1>
               {landing.subheading ? (
-                <p className="ap-lead ap-muted ap-prose mt-6 max-w-[52ch] md:mt-8">
+                <p className="ap-lead ap-muted ap-prose mt-6 max-w-[56ch]">
                   {landing.subheading}
                 </p>
               ) : null}
             </div>
 
-            <div className="border-t-2 border-gold-start pt-6 lg:self-end">
+            <div className="border-t border-gold-start pt-6 lg:mt-3 lg:self-start">
               {search.signin === 'failed' && !viewer ? (
                 <SignInFailure
                   code={search.error}
@@ -101,15 +100,32 @@ export default async function LandingPage({
         </section>
 
         {landing.steps.length > 0 ? (
-          <section className="ap-shell pt-16 md:pt-24">
-            <h2 className="ap-display ap-title mb-10 min-[60rem]:mb-0">
-              How it works
+          <section className="ap-shell pt-12 md:pt-16">
+            <h2 className="ap-display ap-subtitle mb-6 md:mb-8">
+              Selection process
             </h2>
-            <RisingPath steps={landing.steps} />
+            <Steps steps={landing.steps} />
           </section>
         ) : null}
       </main>
     </>
+  );
+}
+
+/** Safari's screen reader drops the numbers of a list without markers. */
+function Steps({ steps }: { steps: Landing['steps'] }) {
+  return (
+    <ol role="list" className="ap-steps">
+      {steps.map(({ key, title, body }, index) => (
+        <li key={key} className="ap-step">
+          <span className="ap-step-number">{index + 1}</span>
+          <div>
+            <h3 className="font-semibold">{title}</h3>
+            {body ? <p className="ap-muted ap-prose mt-1">{body}</p> : null}
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -124,16 +140,17 @@ function SignInFailure({
     <p role="alert" className="ap-error-text mb-6 font-semibold">
       {code === 'account_not_linked' ? (
         <>
-          Another Google account already uses this email here. Email us at{' '}
+          Another Google account is already registered with this email address.
+          Email us at{' '}
           <a href={`mailto:${email}`} className="ap-link break-words">
             {email}
-          </a>{' '}
-          and we’ll sort it out.
+          </a>
+          .
         </>
       ) : code === 'email_not_verified' ? (
-        'Google hasn’t verified that email address yet. Verify it with Google, then sign in again.'
+        'Google has not verified this email address. Verify it with Google, then sign in again.'
       ) : (
-        'Sign-in didn’t work. Try again.'
+        'Sign-in failed. Try again.'
       )}
     </p>
   );
@@ -222,17 +239,19 @@ function SignIn({
       <SignInButton
         next={state === 'open' ? '/form' : '/status'}
         label={
-          state === 'open' ? 'Continue with Google' : 'Sign in to see your status'
+          state === 'open' ? 'Continue with Google' : 'Sign in to view status'
         }
       />
-      <div className="ap-muted mt-4 text-[0.9375rem]">
-        {landing.signInHelp ? <p>{landing.signInHelp}</p> : null}
+      <div className="mt-4 text-[0.9375rem]">
+        {landing.signInHelp ? (
+          <p className="ap-muted">{landing.signInHelp}</p>
+        ) : null}
         <p>
           <Link
             href="/privacy"
-            className="ap-link inline-flex min-h-11 items-center"
+            className="ap-quiet-link inline-flex min-h-11 items-center"
           >
-            What we do with your information
+            Privacy policy
           </Link>
         </p>
       </div>
@@ -264,21 +283,17 @@ function NextStep({
       <div className="mt-6">
         <p>
           {hasNews
-            ? 'There is news on your application.'
-            : `You submitted on ${pacificMoment(application.submittedAt)}.`}
+            ? 'The status of your application has changed.'
+            : `Submitted ${pacificMoment(application.submittedAt)}.`}
         </p>
-        <ButtonLink href="/status">
-          {hasNews ? 'Read it' : 'See your status'}
-        </ButtonLink>
+        <ButtonLink href="/status">View application status</ButtonLink>
         {state === 'open' && !hasNews ? (
           <p className="mt-2">
             {hasChanges ? (
-              <span className="mt-4 block">
-                You have changes you haven’t submitted.
-              </span>
+              <span className="mt-4 block">You have unsubmitted changes.</span>
             ) : null}
             <Link href="/form" className="ap-text-button">
-              {hasChanges ? 'Review your changes' : 'Edit your application'}
+              {hasChanges ? 'Review changes' : 'Edit application'}
             </Link>
           </p>
         ) : null}
@@ -295,11 +310,11 @@ function NextStep({
       <div className="mt-6">
         {answered > 0 ? (
           <p>
-            You’ve answered {answered} of {count(questions, 'question')}.
+            You have answered {answered} of {count(questions, 'question')}.
           </p>
         ) : null}
         <ButtonLink href="/form">
-          {answered > 0 ? 'Continue your application' : 'Start your application'}
+          {answered > 0 ? 'Continue application' : 'Start application'}
         </ButtonLink>
       </div>
     );
@@ -308,9 +323,9 @@ function NextStep({
   if (state === 'closed' && application) {
     return (
       <p className="mt-6">
-        You started an application but didn’t submit it.{' '}
+        You started an application but did not submit it.{' '}
         <Link href="/status" className="ap-link">
-          See the details
+          View details
         </Link>
       </p>
     );

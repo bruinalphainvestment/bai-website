@@ -18,7 +18,7 @@ export function isSending(
 
 /** For failures that say it is the wrong account or none at all. */
 const NEEDS_SIGN_IN =
-  'This file wasn’t uploaded. Sign in again, then choose it again.';
+  'This file was not uploaded. Sign in again, then choose it again.';
 
 /** What the form does about its uploads. */
 export type UploadEvents = {
@@ -102,14 +102,14 @@ export class Uploads {
 export function refuseFile(file: File): string | null {
   const name = file.name.toLowerCase();
   if (name.endsWith('.doc')) {
-    return 'That is an older Word file. Save it as a PDF or .docx, then upload it.';
+    return 'Older Word files (.doc) are not accepted. Save it as a PDF or .docx, then upload it.';
   }
   if (!name.endsWith('.pdf') && !name.endsWith('.docx')) {
-    return 'Upload a PDF or a Word (.docx) file.';
+    return 'Upload a PDF or Word (.docx) file.';
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    return 'That file is over 4 MB. Upload a smaller one.';
+    return 'This file is over 4 MB. Upload a smaller file.';
   }
-  if (file.size === 0) return 'That file is empty. Choose another one.';
+  if (file.size === 0) return 'This file is empty. Choose another file.';
   return null;
 }
