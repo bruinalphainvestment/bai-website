@@ -11,14 +11,11 @@ type ReviewStore = typeof import('../review/_lib/review-store');
 export function saveReviewsOnSignOut(userId: string): () => void {
   let store: ReviewStore | null = null;
   return onSignOut({
+    // When it doesn't load, nobody knows whether there is anything. That counts
+    // as unsaved: better to ask than to lose a review.
     save: async () => {
-      try {
-        store = await import('../review/_lib/review-store');
-        return await store.saveDrafts(userId);
-      } catch {
-        // It didn't load, so nobody knows. Better to ask than to lose one.
-        return false;
-      }
+      store = await import('../review/_lib/review-store');
+      return store.saveDrafts(userId);
     },
     // Without the store there is only the copy in storage, which goes anyway.
     clear: () => store?.forgetDrafts(userId),

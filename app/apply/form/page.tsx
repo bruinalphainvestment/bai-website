@@ -7,7 +7,8 @@ import { cycleState } from '@/lib/portal/form/cycle-state';
 import { loadPortal } from '@/lib/portal/form/load';
 
 import { ApplicationForm } from './_components/application-form';
-import { formIdOf, loadCurrentCycle } from './_lib/handle';
+import { formIdOf } from './_lib/answer-write';
+import { loadCurrentCycle } from './_lib/handle';
 
 export const metadata: Metadata = {
   title: 'Your application | Bruin Alpha Investment at UCLA',

@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { z } from 'zod';
 
 import {
@@ -13,12 +11,13 @@ import {
   getMine,
   type MyApplication,
   type SaveInput,
+  type SaveResult,
+  type SubmitResult,
 } from '@/lib/portal/data/applications';
-import { cycleState } from '@/lib/portal/form/cycle-state';
 import { loadCycle, loadPortal } from '@/lib/portal/form/load';
-import type { Cycle, FormSection, Viewer } from '@/lib/portal/types';
+import type { Cycle, Viewer } from '@/lib/portal/types';
 
-import type { LatestResponse } from './protocol';
+import { answerWrite, cycleNow } from './answer-write';
 
 /** Far more than a whole form of the longest answers a person would write. */
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -26,17 +25,16 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const latestSchema = z.object({ account: z.string() });
 const writeSchema = latestSchema.extend({
   application: z.string(),
+  formId: z.string(),
   version: z.number().int().nonnegative(),
   answers: z.record(z.string(), z.unknown()),
+  after: z
+    .object({
+      answers: z.record(z.string(), z.unknown()),
+      isRequired: z.boolean(),
+    })
+    .optional(),
 });
-
-/** Changes when the questions do, so an open page can tell that it is out of date. */
-export function formIdOf(sections: FormSection[]): string {
-  return createHash('sha256')
-    .update(JSON.stringify(sections))
-    .digest('base64url')
-    .slice(0, 16);
-}
 
 /**
  * The current cycle as it is right now. Which cycle that is comes from the
@@ -86,25 +84,31 @@ async function handle<Body extends { account: string }>(
   }
 
   const cycle = await loadCurrentCycle();
-  const mine = cycle && (await getMine(viewer, cycle.id));
+  if (!cycle) return reply({ ok: false, reason: 'missing' });
+  // Before reading the application: "closed" must mean that it is final.
+  const now = cycleNow(cycle);
+  const mine = await getMine(viewer, cycle.id);
   if (!mine) return reply({ ok: false, reason: 'missing' });
-  const result = await answer(viewer, cycle, mine, body.data);
-  return reply({ ...result, formId: formIdOf(cycle.sections) });
+  return reply({ ...now, ...(await answer(viewer, cycle, mine, body.data)) });
 }
 
 /** Saving and submitting. */
-export function handleWrite<T extends object>(
+export function handleWrite(
   request: Request,
-  write: (viewer: Viewer, cycle: Cycle, input: SaveInput) => Promise<T>,
+  write: (
+    viewer: Viewer,
+    cycle: Cycle,
+    input: SaveInput,
+  ) => Promise<SaveResult | SubmitResult>,
 ): Promise<Response> {
-  return handle(
-    request,
-    writeSchema,
-    async (viewer, cycle, mine, { application, version, answers }) =>
-      // The page is about an application from another cycle.
-      application === mine.id
-        ? write(viewer, cycle, { version, answers })
-        : { ok: false, reason: 'missing' },
+  return handle(request, writeSchema, (viewer, cycle, mine, body) =>
+    answerWrite(
+      cycle,
+      mine,
+      body,
+      (input) => write(viewer, cycle, input),
+      () => getMine(viewer, cycle.id),
+    ),
   );
 }
 
@@ -113,16 +117,6 @@ export function handleLatest(request: Request): Promise<Response> {
   return handle(
     request,
     latestSchema,
-    async (_viewer, cycle, application): Promise<LatestResponse> => {
-      const now = new Date();
-      return {
-        ok: true,
-        application,
-        isOpen: cycleState(cycle, now) === 'open',
-        closesIn: cycle.closesAt
-          ? Date.parse(cycle.closesAt) - now.getTime()
-          : null,
-      };
-    },
+    async (_viewer, _cycle, application) => ({ ok: true, application }),
   );
 }

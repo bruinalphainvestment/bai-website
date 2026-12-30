@@ -81,9 +81,18 @@ export function ApplicationForm({
     [store, sections, go],
   );
 
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+
   async function handleSubmit() {
     const outcome = await store.submit();
-    if (outcome === 'submitted') go('done');
+    // They may have gone to another page, whose address isn't ours to change.
+    if (outcome === 'submitted' && isHere.current) go('done');
     return outcome;
   }
 

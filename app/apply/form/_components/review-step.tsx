@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FieldErrors, FormSection } from '@/lib/portal/types';
 
 import { AnswerList } from '../../_components/answer-list';
+import { isEmpty } from '../../_components/answers';
 import { count, pacificMoment } from '../../_components/format';
 import { Link } from '../../_components/link';
 import type { DraftState, SubmitOutcome } from '../_lib/draft-store';
@@ -13,12 +14,13 @@ import type { Step } from './step-nav';
 /** Beside the button, for as long as it hasn't gone through. */
 const SUBMIT_TROUBLE: Partial<Record<SubmitOutcome, string>> = {
   merged:
-    'Your application isn’t submitted yet. It was also changed in another tab or on another device, and we brought those changes in. Check your answers, then submit again.',
+    'These answers aren’t submitted yet. They were also changed in another tab or on another device, and we brought those changes in. Check your answers, then submit again.',
   clash:
-    'Your application isn’t submitted yet. Check the answers you kept, then submit again.',
+    'These answers aren’t submitted yet. Check the ones you kept, then submit again.',
   formChanged:
-    'Your application isn’t submitted yet. The club changed this form. Reload the page, check your answers, then submit again.',
-  blocked: 'Your application wasn’t submitted.',
+    'These answers aren’t submitted yet. The club changed this form. Reload the page, check your answers, then submit again.',
+  blocked:
+    'We couldn’t submit these answers. The message at the bottom of the page says why.',
   unreachable:
     'We couldn’t confirm that your application went through. Check your connection and submit again. Submitting twice is fine.',
   uploading: 'Your file is still uploading. Wait for it to finish, then submit.',
@@ -58,11 +60,29 @@ export function ReviewStep({
   }, [mustSubmitAgain]);
 
   const all = { ...problems, ...state.serverErrors };
+  // An optional file that got lost is mentioned, but they can do without it.
   const missing = sections.flatMap((section, index) =>
     section.questions
-      .filter(({ key }) => all[key])
+      .filter(
+        ({ key }) =>
+          problems[key] || (all[key] && !isEmpty(state.answers[key])),
+      )
       .map((question) => ({ question, step: index })),
   );
+
+  // The bottom of the page says it once saving has stopped, and nothing else
+  // here is still true by then.
+  const isStopped = state.block !== null;
+  const trouble =
+    outcome && isStopped === (outcome === 'blocked') && !isChoosing
+      ? SUBMIT_TROUBLE[outcome]
+      : undefined;
+  const canEdit =
+    state.block === 'closed'
+      ? ''
+      : closesAt
+        ? `You can edit and resubmit until ${pacificMoment(closesAt)}.`
+        : 'You can edit and resubmit while applications are open.';
 
   async function handleSubmit() {
     setOutcome(null);
@@ -142,10 +162,7 @@ export function ReviewStep({
         {isUpToDate ? (
           <>
             <p className="max-w-[56ch]">
-              The officers have this version.
-              {closesAt
-                ? ` You can edit and resubmit until ${pacificMoment(closesAt)}.`
-                : ' You can edit and resubmit while applications are open.'}
+              The officers have this version. {canEdit}
             </p>
             <Link href="/status" className="ap-button mt-6">
               See your status
@@ -154,11 +171,11 @@ export function ReviewStep({
         ) : (
           <>
             <p className="max-w-[56ch]">
-              {submission
-                ? `The officers still have the version you submitted ${pacificMoment(submission.submittedAt)}. Resubmit to replace it.`
-                : closesAt
-                  ? `You can edit and resubmit until ${pacificMoment(closesAt)}.`
-                  : 'You can edit and resubmit while applications are open.'}
+              {!submission
+                ? canEdit
+                : state.block === 'closed'
+                  ? `The officers have the version you submitted ${pacificMoment(submission.submittedAt)}.`
+                  : `The officers still have the version you submitted ${pacificMoment(submission.submittedAt)}. Resubmit to replace it.`}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
               <button
@@ -178,10 +195,8 @@ export function ReviewStep({
               {submission ? <Discard onDiscard={onDiscard} /> : null}
             </div>
             <div id="submit-trouble" role="alert">
-              {outcome && SUBMIT_TROUBLE[outcome] && !isChoosing ? (
-                <p className="ap-field-error mt-5 max-w-[56ch]">
-                  {SUBMIT_TROUBLE[outcome]}
-                </p>
+              {trouble ? (
+                <p className="ap-field-error mt-5 max-w-[56ch]">{trouble}</p>
               ) : null}
             </div>
           </>

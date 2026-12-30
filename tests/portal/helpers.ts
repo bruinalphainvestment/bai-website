@@ -135,23 +135,24 @@ export async function remoteApplication(
     );
     const reply = (await response.json()) as {
       ok: boolean;
+      formId: string;
       application: { id: string; version: number; answers: Answers };
     };
     expect(reply.ok, `${path} worked`).toBe(true);
     return reply;
   };
-  const latest = async () => (await send('latest', {})).application;
   const write = async (path: string, changes: Answers) => {
-    const { id, version, answers } = await latest();
+    const { formId, application } = await send('latest', {});
     await send(path, {
-      application: id,
-      version,
-      answers: { ...answers, ...changes },
+      application: application.id,
+      formId,
+      version: application.version,
+      answers: { ...application.answers, ...changes },
     });
   };
 
   return {
-    id: (await latest()).id,
+    id: (await send('latest', {})).application.id,
     save: (answers) => write('save', answers),
     submit: () => write('submit', {}),
   };

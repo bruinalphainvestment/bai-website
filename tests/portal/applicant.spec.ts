@@ -8,6 +8,7 @@ import {
   fillApplication,
   moveStage,
   PORTAL,
+  type Person,
   releaseStage,
   remoteApplication,
   samplePdf,
@@ -267,9 +268,9 @@ test('says that it isn’t submitted when another tab got in the way', async ({
   await other.save({ majors: 'Mathematics' });
   await submit.click();
   await expect(
-    page.getByText(/isn’t submitted yet\. It was also changed in another tab/),
+    page.getByText(/aren’t submitted yet\. They were also changed in another/),
   ).toBeVisible();
-  await expect(submit).toHaveAccessibleDescription(/isn’t submitted yet/);
+  await expect(submit).toHaveAccessibleDescription(/aren’t submitted yet/);
   await expect(page.getByText('Mathematics')).toBeVisible();
   await expectAccessible(page);
 
@@ -283,7 +284,7 @@ test('says that it isn’t submitted when another tab got in the way', async ({
   const dialog = page.getByRole('dialog', { name: /1 answer in two places/ });
   await dialog.getByRole('button', { name: 'Keep this answer' }).click();
   await expect(
-    page.getByText(/isn’t submitted yet\. Check the answers you kept/),
+    page.getByText(/aren’t submitted yet\. Check the ones you kept/),
   ).toBeVisible();
   await expect(submit).toBeFocused();
 
@@ -571,14 +572,34 @@ test('keeps what was typed when the session ends', async ({
   await expect(saveStatus(page)).toHaveText('Saved');
 });
 
+/** From now on the server answers this person as it would after the deadline. */
+async function closeApplications(page: Page, person: Person): Promise<void> {
+  const refuse = async () => {
+    const response = await page.request.post('/form/latest', {
+      headers: { origin: PORTAL.open },
+      data: { account: person.id },
+    });
+    return { ...((await response.json()) as object), isOpen: false, closesIn: -1 };
+  };
+  await page.route('**/form/latest', async (route) =>
+    route.fulfill({ json: await refuse() }),
+  );
+  for (const path of ['**/form/save', '**/form/submit']) {
+    await page.route(path, async (route) =>
+      route.fulfill({
+        json: { ...(await refuse()), ok: false, reason: 'closed' },
+      }),
+    );
+  }
+}
+
 test('says so when applications close in the middle of an answer', async ({
   page,
 }) => {
-  await signIn(page, 'Lena Voss');
-  await page.route('**/form/save', (route) =>
-    route.fulfill({ json: { ok: false, reason: 'closed' } }),
-  );
+  const person = await signIn(page, 'Lena Voss');
   await page.goto('/form');
+  await expectSaved(page);
+  await closeApplications(page, person);
   await nameField(page).fill('Too late');
   await expect(page.getByText('Applications have closed.')).toBeVisible();
   await expect(page.getByText(/wasn’t submitted in time/)).toBeVisible();
@@ -586,30 +607,70 @@ test('says so when applications close in the middle of an answer', async ({
   await expect(nameField(page)).toHaveValue('Too late');
 
   // The page is told of the close with everything already saved.
-  await page.route('**/form/latest', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as object;
-    await route.fulfill({ response, json: { ...body, isOpen: false } });
-  });
-  await signIn(page, 'Just In Time');
+  await page.unrouteAll({ behavior: 'wait' });
+  const other = await signIn(page, 'Just In Time');
+  await closeApplications(page, other);
   await page.goto('/form');
   await expect(page.getByText('Applications have closed.')).toBeVisible();
   await expectSaved(page);
 });
 
+test('never says “not submitted” about an application that was', async ({
+  page,
+}) => {
+  const person = await signIn(page, 'Ines Rocha');
+  await fillApplication(page, person);
+  await page.goto('/form?step=review');
+  await expectSaved(page);
+
+  // It arrives, this page never hears so, and then applications close.
+  const verdicts = page.getByText(/wasn’t submitted in time/);
+  await page.route('**/form/submit', async (route) => {
+    await route.fetch();
+    await closeApplications(page, person);
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await expect(page.getByText('Applications have closed.')).toBeVisible();
+  await expect(page.getByText(/have the version you submitted/)).toBeVisible();
+  await expect(verdicts).toHaveCount(0);
+  await expect(page.getByText(/submit again/)).toHaveCount(0);
+  await expectSaved(page);
+  await expectAccessible(page);
+});
+
+/**
+ * This page is about older questions from now on. The server refuses for real.
+ * Returns how often the page has written since.
+ */
+async function outdateForm(page: Page): Promise<() => number> {
+  let writes = 0;
+  for (const path of ['**/form/save', '**/form/submit']) {
+    await page.route(path, async (route) => {
+      writes += 1;
+      const body = route.request().postDataJSON() as object;
+      await route.continue({
+        postData: JSON.stringify({ ...body, formId: 'an-older-form' }),
+      });
+    });
+  }
+  return () => writes;
+}
+
 test('offers a reload when the questions have changed', async ({ page }) => {
   await signIn(page, 'Gus Moreau');
-  await page.route('**/form/save', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as object;
-    await route.fulfill({ response, json: { ...body, formId: 'a-newer-form' } });
-  });
   await page.goto('/form');
+  await expectSaved(page);
+  await outdateForm(page);
   await nameField(page).fill('Gus Moreau');
   await expect(page.getByText(/The club changed this form/)).toBeVisible();
+  await expect(saveStatus(page)).toHaveText('Not saved');
+  await expectAccessible(page);
+  await page.unrouteAll({ behavior: 'wait' });
   await page.getByRole('button', { name: 'Reload' }).click();
-  await expect(nameField(page)).toHaveValue('Gus Moreau');
   await expect(page.getByText(/The club changed this form/)).toHaveCount(0);
+  await expect(nameField(page)).toHaveValue('Gus Moreau');
+  await expectSaved(page);
 });
 
 test('stops saving when a newer form has answers it can’t show', async ({
@@ -621,25 +682,7 @@ test('stops saving when a newer form has answers it can’t show', async ({
   const other = await remoteApplication(page, person);
   await other.save({ name: 'From the newer form' });
 
-  let saves = 0;
-  await page.route('**/form/save', async (route) => {
-    saves += 1;
-    const response = await route.fetch();
-    const body = (await response.json()) as {
-      application: { answers: object };
-    };
-    await route.fulfill({
-      response,
-      json: {
-        ...body,
-        application: {
-          ...body.application,
-          answers: { ...body.application.answers, 'a-new-question': 'Kept' },
-        },
-        formId: 'a-newer-form',
-      },
-    });
-  });
+  const writes = await outdateForm(page);
   const majors = page.getByLabel(/What are your major/);
   await majors.fill('History');
   await expect(page.getByText(/The club changed this form/)).toBeVisible();
@@ -647,32 +690,52 @@ test('stops saving when a newer form has answers it can’t show', async ({
   await majors.fill('History and Economics');
   await majors.blur();
   await page.waitForTimeout(1500);
-  expect(saves).toBe(1);
+  expect(writes()).toBe(1);
 
-  await page.unroute('**/form/save');
+  await page.unrouteAll({ behavior: 'wait' });
   await page.getByRole('button', { name: 'Reload' }).click();
   await expect(majors).toHaveValue('History and Economics');
   await expect(nameField(page)).toHaveValue('From the newer form');
   await expectSaved(page);
 });
 
-test('never writes to an application from another cycle', async ({ page }) => {
+test('never writes to an application from another cycle or form', async ({
+  page,
+}) => {
   const person = await signIn(page, 'Otto Brandt');
   const application = await fillApplication(page, person);
-  for (const path of ['save', 'submit']) {
+  const send = async (path: string, data: object) => {
     const response = await page.request.post(`/form/${path}`, {
       headers: { origin: PORTAL.open },
-      data: {
-        account: person.id,
-        application: randomUUID(),
-        version: 1,
-        answers: { name: 'From last quarter' },
-      },
+      data: { account: person.id, ...data },
     });
-    expect(await response.json(), path).toEqual({
+    return (await response.json()) as object;
+  };
+  const latest = (await send('latest', {})) as {
+    formId: string;
+    application: { version: number };
+  };
+  const { formId } = latest;
+  const { version } = latest.application;
+  const answers = { name: 'From last quarter' };
+  for (const path of ['save', 'submit']) {
+    expect(
+      await send(path, { application: randomUUID(), formId, version, answers }),
+      path,
+    ).toMatchObject({ ok: false, reason: 'missing' });
+    expect(
+      await send(path, {
+        application: application.id,
+        formId: 'an-older-form',
+        version,
+        answers,
+      }),
+      path,
+    ).toMatchObject({
       ok: false,
-      reason: 'missing',
-      formId: expect.any(String),
+      reason: 'formChanged',
+      formId,
+      application: { version, answers: { name: 'Otto Brandt' } },
     });
   }
   await application.submit();
@@ -968,6 +1031,91 @@ test('saves before signing out, and leaves nothing behind', async ({ page }) => 
   await expect(signedOut).toBeVisible();
   expect(await kept()).toEqual([]);
   expect(prompts).toEqual([]);
+});
+
+test('saves what the form left behind when they sign out from another page', async ({
+  page,
+}) => {
+  page.on('dialog', (dialog) => void dialog.accept());
+  const person = await signIn(page, 'Yara Demir');
+  await page.goto('/form');
+  await expectSaved(page);
+  await page.route('**/form/save', (route) => route.abort());
+  await nameField(page).fill('Only in this tab');
+  await expect(saveStatus(page)).toContainText('trying again');
+
+  // A page that loads anew, without the form.
+  await page.goto('/status');
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await openAccountMenu(page);
+  await signOut.click();
+  await expect(page.getByText(/Some of your changes aren’t saved/)).toBeVisible();
+  await page.getByRole('button', { name: 'Stay signed in' }).click();
+
+  await page.unrouteAll({ behavior: 'wait' });
+  await openAccountMenu(page);
+  await signOut.click();
+  await expect(
+    page.getByRole('button', { name: 'Continue with Google' }),
+  ).toBeVisible();
+  await signIn(page, person.name, { email: person.email });
+  await page.goto('/form');
+  await expect(nameField(page)).toHaveValue('Only in this tab');
+});
+
+test('saves the last words when the page goes away during a save', async ({
+  page,
+  context,
+}) => {
+  page.on('dialog', (dialog) => void dialog.accept());
+  await signIn(page, 'Kofi Mensah');
+  await page.goto('/form');
+  await expectSaved(page);
+  // The first save arrives, and this page is still waiting to hear so.
+  await page.route(
+    '**/form/save',
+    async (route) => {
+      await route.fetch();
+    },
+    { times: 1 },
+  );
+  const sending = page.waitForRequest('**/form/save');
+  await nameField(page).fill('Kofi');
+  await sending;
+  await nameField(page).fill('Kofi Mensah');
+  await page.goto('about:blank');
+
+  // Another tab, which has no copy of its own.
+  const next = await context.newPage();
+  await expect(async () => {
+    await next.goto('/form');
+    await expect(nameField(next)).toHaveValue('Kofi Mensah', { timeout: 500 });
+  }).toPass();
+});
+
+test('leaves the address alone when they go elsewhere while submitting', async ({
+  page,
+}) => {
+  const person = await signIn(page, 'Uma Lind');
+  await fillApplication(page, person);
+  await page.goto('/form?step=review');
+  await expectSaved(page);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/form/submit', async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await goToStatus(page);
+  const answered = page.waitForResponse('**/form/submit');
+  release();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL('/status');
+  await page.reload();
+  await expect(heading(page, 'We have your application')).toBeVisible();
 });
 
 test('explains a failed sign-in in plain words', async ({ page }) => {

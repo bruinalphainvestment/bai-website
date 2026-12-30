@@ -4,7 +4,7 @@ import { endSession } from '@/lib/portal/auth-client';
 export type SignOutTask = {
   /**
    * Saves what isn't saved yet. False when something still isn't, and they are
-   * asked before it is lost. It must not throw or wait forever.
+   * asked before it is lost. Failing or taking too long counts as false.
    */
   save: () => Promise<boolean>;
   /**
@@ -17,6 +17,9 @@ export type SignOutTask = {
 
 /** Every key the portal puts in session storage starts with this. */
 const STORAGE_PREFIX = 'bai-';
+
+/** Nobody should stare at "Signing out" for longer, also when code won't load. */
+const SAVE_LIMIT_MS = 15_000;
 
 const tasks = new Set<SignOutTask>();
 
@@ -37,7 +40,7 @@ export async function signOut({
   force = false,
 }: { force?: boolean } = {}): Promise<'unsaved' | 'failed'> {
   if (!force) {
-    const saved = await Promise.all([...tasks].map((task) => task.save()));
+    const saved = await Promise.all([...tasks].map(saveInTime));
     if (saved.includes(false)) return 'unsaved';
   }
   if (!(await endSession())) return 'failed';
@@ -47,6 +50,20 @@ export async function signOut({
   window.location.replace('/');
   // The page is on its way out, so there is nothing to come back to.
   return new Promise(() => {});
+}
+
+async function saveInTime(task: SignOutTask): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLate = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), SAVE_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([task.save(), tooLate]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Also what a page they have since left kept in this tab. */

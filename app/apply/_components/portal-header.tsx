@@ -68,10 +68,11 @@ export function PortalHeader({
           </ul>
         </nav>
         <AccountMenu
+          userId={viewer.userId}
+          isOfficer={viewer.officer !== null}
           name={viewer.name}
           email={viewer.email}
           image={viewer.image}
-          officerId={viewer.officer ? viewer.userId : null}
           links={links}
         />
       </div>

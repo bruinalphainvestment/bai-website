@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { saveBackupsOnSignOut } from './form-backups';
 import { Link } from './link';
 import { saveReviewsOnSignOut } from './officer-drafts';
 import { signOut } from './sign-out';
@@ -9,17 +10,18 @@ import { signOut } from './sign-out';
 type MenuLink = { href: string; label: string; isActive: boolean };
 
 export function AccountMenu({
+  userId,
+  isOfficer,
   name,
   email,
   image,
-  officerId,
   links,
 }: {
+  userId: string;
+  isOfficer: boolean;
   name: string;
   email: string;
   image: string | null;
-  /** The user id of an officer, whose reviews are saved first. */
-  officerId: string | null;
   /** Shown here only on small screens, where the bar has no room for them. */
   links: MenuLink[];
 }) {
@@ -31,9 +33,10 @@ export function AccountMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
+  useEffect(() => saveBackupsOnSignOut(userId), [userId]);
   useEffect(
-    () => (officerId ? saveReviewsOnSignOut(officerId) : undefined),
-    [officerId],
+    () => (isOfficer ? saveReviewsOnSignOut(userId) : undefined),
+    [userId, isOfficer],
   );
 
   useEffect(() => {

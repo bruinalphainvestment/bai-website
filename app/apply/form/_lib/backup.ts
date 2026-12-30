@@ -4,46 +4,96 @@
  */
 import type { Answers } from '@/lib/portal/types';
 
-export type Backup = {
-  answers: Answers;
-  /** What the server had when these edits began. */
-  base: Answers;
-  /** Sent, with no word back: the server may or may not have them. */
-  unconfirmed: Answers[];
+import type { WriteRequest } from './protocol';
+
+/** Answers the server has or had. Every save and submit makes a version one higher. */
+export type Snapshot = { version: number; answers: Answers };
+
+/** A save or a submit that had no answer, so it may or may not have arrived. */
+export type Sent = Snapshot & {
+  id: number;
+  isSubmit: boolean;
+  /** The id of the one it follows, when it was sent without waiting for that. */
+  after: number | null;
 };
 
-function keyFor(applicationId: string): string {
-  return `bai-application-${applicationId}`;
-}
+export type Backup = {
+  account: string;
+  application: string;
+  formId: string;
+  answers: Answers;
+  /** What the server had when these edits began. */
+  base: Snapshot;
+  pending: Sent[];
+};
 
-export function writeBackup(applicationId: string, backup: Backup): void {
+const PREFIX = 'bai-application-';
+
+export function writeBackup(backup: Backup): void {
   try {
-    sessionStorage.setItem(keyFor(applicationId), JSON.stringify(backup));
+    sessionStorage.setItem(PREFIX + backup.application, JSON.stringify(backup));
   } catch {
     // Storage is full or off. The page itself still has everything.
   }
 }
 
-export function dropBackup(applicationId: string): void {
+export function dropBackup(application: string): void {
   try {
-    sessionStorage.removeItem(keyFor(applicationId));
+    sessionStorage.removeItem(PREFIX + application);
   } catch {
     // As above.
   }
 }
 
-export function readBackup(applicationId: string): Backup | null {
+export function readBackup(application: string): Backup | null {
   try {
     const backup = JSON.parse(
-      sessionStorage.getItem(keyFor(applicationId)) ?? 'null',
+      sessionStorage.getItem(PREFIX + application) ?? 'null',
     ) as Partial<Backup> | null;
-    if (!backup?.answers || !backup.base) return null;
-    return {
-      answers: backup.answers,
-      base: backup.base,
-      unconfirmed: backup.unconfirmed ?? [],
-    };
+    const isWhole =
+      backup?.answers &&
+      backup.pending &&
+      typeof backup.base?.version === 'number' &&
+      backup.application === application;
+    return isWhole ? (backup as Backup) : null;
   } catch {
     return null;
   }
+}
+
+/** This person's backups, for every application they have one for. */
+export function readBackups(account: string): Backup[] {
+  try {
+    return Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(PREFIX))
+      .map((key) => readBackup(key.slice(PREFIX.length)))
+      .filter((backup) => backup !== null)
+      .filter((backup) => backup.account === account);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The request that saves these answers without waiting for what was sent
+ * before. `isSending` is for a submit still on its way, which goes first.
+ */
+export function saveRequest(
+  { account, application, formId, answers, base, pending }: Backup,
+  isSending = false,
+): WriteRequest {
+  const last = pending.at(-1);
+  return {
+    account,
+    application,
+    formId,
+    version: base.version,
+    answers,
+    ...(last && {
+      after: {
+        answers: last.answers,
+        isRequired: last.isSubmit && isSending,
+      },
+    }),
+  };
 }
