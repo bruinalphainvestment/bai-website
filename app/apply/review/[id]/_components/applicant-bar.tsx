@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useShortcuts } from '../../_components/use-shortcuts';
 import { queryToHash } from '../../_lib/address';
@@ -34,14 +34,17 @@ export function ApplicantBar({
   const previousRef = useRef<HTMLAnchorElement>(null);
   const nextRef = useRef<HTMLAnchorElement>(null);
 
-  // Opened by its address: from here on, the order and the round are these.
+  // However the officer came here, the queue is in the round this page opened on.
+  // The first one, as moving the applicant changes `round`.
+  const [arrivalRound] = useState(round);
   useEffect(() => {
     // Not `ids` and `search`, which know nothing yet right after a reload.
     const current = filters + queryToHash(readSearchText());
-    if (order.length > 0 && !getOrder(current, id)) {
-      freezeOrder({ search: current, ids: order, round });
+    const known = getOrder(current, id)?.ids ?? order;
+    if (known.length > 0) {
+      freezeOrder({ search: current, ids: known, round: arrivalRound });
     }
-  }, [id, order, filters, round]);
+  }, [id, order, filters, arrivalRound]);
 
   useEffect(() => {
     if (takeNameFocus()) nameRef.current?.focus({ preventScroll: true });

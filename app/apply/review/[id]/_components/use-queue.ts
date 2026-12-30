@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { ReviewRound } from '@/lib/portal/types';
 
-import { queueHref } from '../../_lib/address';
+import { applicantHref } from '../../_lib/address';
 import { freezeOrder } from '../../_lib/list-order';
 import { getLocal, subscribe } from '../../_lib/review-store';
 import { focusNameOnArrival } from '../_lib/arrival';
@@ -53,7 +53,7 @@ export function useQueue(
   );
   const { next, left } = JSON.parse(text) as QueueState;
   return {
-    href: next ? queueHref(next.id, next.round, search) : `/review${search}`,
+    href: next ? applicantHref(next.id, next.round, search) : `/review${search}`,
     isDone: next === null,
     left,
     onNavigate: () => {

@@ -19,4 +19,7 @@ it('drops a tick only when the stage changed or the applicant is gone', () => {
   expect(next.dropped).toEqual([bob, cal]);
   // They are named until the officer has seen it.
   expect(dropStale(next, [ann])).toBe(next);
+  // Or ticked them again.
+  const again = withTicks(next, [applicant('bob', 'rejected')], true);
+  expect(again.dropped).toEqual([cal]);
 });

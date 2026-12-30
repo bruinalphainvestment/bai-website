@@ -96,7 +96,11 @@ const stageOf = async (id: string) => (await getApplication(admin, id))?.stage;
 
 /** `setStage` by an officer who has just opened the page. */
 const moveTo = async (viewer: Viewer, id: string, to: Stage) =>
-  setStage(viewer, id, to, (await stageOf(id)) ?? 'applied');
+  setStage(
+    viewer,
+    { applicationId: id, stage: (await stageOf(id)) ?? 'applied' },
+    to,
+  );
 
 /** What `setStage` says about an application the officer may not move. */
 const isMissing = { ok: false, reason: 'missing' };
@@ -277,7 +281,7 @@ describe('roles', () => {
     const attempts = [
       listApplications(applicant, cycle.id),
       getApplication(applicant, id),
-      setStage(applicant, id, 'accepted', 'applied'),
+      setStage(applicant, { applicationId: id, stage: 'applied' }, 'accepted'),
       setStages(
         applicant,
         cycle.id,
@@ -316,23 +320,47 @@ const movesOf = async (id: string) =>
 
 it('moves an applicant only from the stage the officer saw', async () => {
   const { id } = await submitted(makeCycle());
-  expect(await setStage(admin, id, 'finalRound', 'applied')).toEqual({
+  expect(
+    await setStage(
+      admin,
+      { applicationId: id, stage: 'applied' },
+      'finalRound',
+    ),
+  ).toEqual({
     ok: true,
   });
-  expect(await setStage(reviewer, id, 'rejected', 'applied')).toEqual({
+  expect(
+    await setStage(
+      reviewer,
+      { applicationId: id, stage: 'applied' },
+      'rejected',
+    ),
+  ).toEqual({
     ok: false,
     reason: 'changed',
     stage: 'finalRound',
   });
   expect(await stageOf(id)).toBe('finalRound');
   // Already where this officer wants it.
-  expect(await setStage(reviewer, id, 'finalRound', 'applied')).toEqual({
+  expect(
+    await setStage(
+      reviewer,
+      { applicationId: id, stage: 'applied' },
+      'finalRound',
+    ),
+  ).toEqual({
     ok: true,
   });
   expect(await movesOf(id)).toEqual([
     { actor: admin.email, data: { from: 'applied', to: 'finalRound' } },
   ]);
-  expect(await setStage(reviewer, id, 'rejected', 'finalRound')).toEqual({
+  expect(
+    await setStage(
+      reviewer,
+      { applicationId: id, stage: 'finalRound' },
+      'rejected',
+    ),
+  ).toEqual({
     ok: true,
   });
 });

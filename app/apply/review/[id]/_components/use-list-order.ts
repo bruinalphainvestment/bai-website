@@ -18,7 +18,7 @@ export type ListPlace = {
   order: string[];
   /** The list's filters, as a query string. */
   filters: string;
-  /** The round to score when the officer starts here. */
+  /** The round to score when the officer comes here. Null after a decision. */
   round: ReviewRound | null;
   /** The filters name a stage, so the list has one round at most. */
   isOneRound: boolean;

@@ -5,7 +5,7 @@ import {
   parseFilters,
   queryFromHash,
   queryToHash,
-  queueHref,
+  applicantHref,
 } from './address';
 
 it.each(['Ann Lee', 'ann+test@g.ucla.edu', 'A&B #1 = 100%', 'Zoë 李'])(
@@ -44,15 +44,16 @@ it.each([
   );
 });
 
-it('names the round in the address of the next applicant', () => {
-  expect(queueHref('id', 'application', '')).toBe(
+it('names the round in the address of an applicant', () => {
+  expect(applicantHref('id', 'application', '')).toBe(
     '/review/id?round=application',
   );
   const search = `?stage=applied${queryToHash('A&B #1')}`;
   const address = new URL(
-    queueHref('id', 'coffeeChat', search),
+    applicantHref('id', 'coffeeChat', search),
     'https://apply.example.com',
   );
   expect(address.search).toBe('?stage=applied&round=coffeeChat');
   expect(queryFromHash(address.hash)).toBe('A&B #1');
+  expect(applicantHref('id', null, search)).toBe(`/review/id${search}`);
 });

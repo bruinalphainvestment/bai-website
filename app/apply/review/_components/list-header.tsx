@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { queueHref } from '../_lib/address';
+import { applicantHref } from '../_lib/address';
 import type { StartingPoint } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
 
@@ -43,7 +43,7 @@ export function ListHeader({
         {actions}
         {next ? (
           <Link
-            href={queueHref(next.id, next.round, next.search)}
+            href={applicantHref(next.id, next.round, next.search)}
             prefetch={false}
             onNavigate={() => freezeOrder(next)}
             className="rv-button rv-button-primary max-md:order-first"

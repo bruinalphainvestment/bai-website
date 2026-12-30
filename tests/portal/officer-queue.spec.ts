@@ -216,6 +216,50 @@ test('stays in the round of the filter when applicants are moved meanwhile', asy
   await expect(page).toHaveURL(/\/review\?stage=applied&sort=name#q=Pip/);
 });
 
+test('opens every applicant on the round being scored, whatever led there', async ({
+  dana,
+  lee,
+  applyEach,
+  moveTo,
+  open,
+}) => {
+  const name = unique('Wim ');
+  const [alpha, beta, gamma] = await applyEach(name, 'Alpha', 'Beta', 'Gamma');
+  const filtered = `/review?stage=applied&sort=name${searchFor(name)}`;
+
+  // By a row that still says Applied, and then to a neighbor who has moved on.
+  let page = await open(lee, filtered);
+  await moveTo(dana, alpha, 'coffeeChat');
+  await page.getByRole('link', { name: alpha.name }).click();
+  await expect(heading(page)).toHaveText(alpha.name);
+  await showReview(page);
+  await expect(stage(page)).toHaveValue('coffeeChat');
+  await expect(
+    page.getByRole('group', { name: 'Application score' }),
+  ).toBeVisible();
+  await moveTo(dana, beta, 'coffeeChat');
+  await page.keyboard.press('j');
+  await expect(heading(page)).toHaveText(beta.name);
+  await showReview(page);
+  await expect(stage(page)).toHaveValue('coffeeChat');
+  await expect(
+    page.getByRole('group', { name: 'Application score' }),
+  ).toBeVisible();
+
+  // The round from before doesn't outlive a way in that names none.
+  page = await open(lee, `/review?sort=name${searchFor(name)}`);
+  await page.getByRole('link', { name: beta.name }).click();
+  await expect(heading(page)).toHaveText(beta.name);
+  await expectLeft(page, 2);
+  await page.goto(`/review/${gamma.applicationId}?sort=name${searchFor(name)}`);
+  await expect(heading(page)).toHaveText(gamma.name);
+  await showReview(page);
+  await expect(
+    page.getByRole('group', { name: 'Application score' }),
+  ).toBeVisible();
+  await expectLeft(page, 1);
+});
+
 test('does not queue an applicant again whom the officer scored and moved', async ({
   dana,
   lee,

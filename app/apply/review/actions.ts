@@ -78,7 +78,7 @@ export async function setStageAction(
   const read = readInput(viewer, setStageSchema, input);
   if (!read.ok) return { ok: false, reason: 'refused' };
   const { applicationId, stage, to } = read.data;
-  const result = await setStage(viewer, applicationId, to, stage);
+  const result = await setStage(viewer, { applicationId, stage }, to);
   refresh();
   return result;
 }

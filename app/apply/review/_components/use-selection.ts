@@ -26,13 +26,8 @@ export function useSelection(items: ListItem[]): Selection {
     selected: items.filter(({ id }) => ticked.has(id)),
     dropped,
     isSelected: (id) => ticked.has(id),
-    select: (changed, isSelected) => {
-      const next = withTicks(ticks, changed, isSelected);
-      setTicks({
-        ...next,
-        dropped: dropped.filter(({ id }) => !next.ticked.has(id)),
-      });
-    },
+    select: (changed, isSelected) =>
+      setTicks(withTicks(ticks, changed, isSelected)),
     clear: () => setTicks(NO_TICKS),
     dismissDropped: () => setTicks({ ticked, dropped: [] }),
   };

@@ -59,7 +59,7 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 10. Every write from an open page names the account the page was made for, and is refused when someone else has signed in since. Sessions keep no IP address or browser.
 11. Every upload to Blob and every read from it is counted first (`portal_transfer`), and refused once a limit is reached: see below. An upload's row keeps the file's pathname until Blob confirms that the file is gone, so none is lost track of.
 12. Submitting what officers already have, with the same form, is a success that writes nothing and adds nothing to the history. `showInList` is not part of the form here (`withoutMarks`).
-13. "Next unscored" stays in one round: the stage filter's, or that of the applicant the officer started with. It goes to the next applicant in the list as it was whose stage is in that round and whom the officer hasn't scored. Only a list without a stage filter goes on to the next round.
+13. An applicant's page opens on the round its address names, else the stage filter's, else that of the applicant's stage. "Next unscored" stays in that round. It goes to the next applicant in the list as it was whose stage is in that round and whom the officer hasn't scored. Only a list without a stage filter goes on to the next round.
 14. A stage change carries the stage the officer saw, for one applicant or several. If another officer has moved the applicant since, nothing changes and the officer is told.
 
 ## Limits of the free plans

@@ -19,7 +19,7 @@ export const NO_TICKS: Ticks<never> = {
   dropped: [],
 };
 
-/** Ticks these applicants, or takes their ticks away. */
+/** Ticks these applicants, or takes their ticks away. Ticked again is not dropped. */
 export function withTicks<Item extends Applicant>(
   ticks: Ticks<Item>,
   items: Item[],
@@ -30,7 +30,7 @@ export function withTicks<Item extends Applicant>(
     if (isTicked) ticked.set(item.id, item);
     else ticked.delete(item.id);
   }
-  return { ...ticks, ticked };
+  return { ticked, dropped: ticks.dropped.filter(({ id }) => !ticked.has(id)) };
 }
 
 /** `items` is everyone as they are now. The same object when every tick still holds. */

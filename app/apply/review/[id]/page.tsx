@@ -81,7 +81,9 @@ export default async function ApplicantPage({
     order: orderAround(items, filters, id),
     filters: filtersToSearch(filters),
     round:
-      (filters.stage && roundFor(filters.stage)) ?? roundFor(application.stage),
+      roundIn('round') ??
+      (filters.stage && roundFor(filters.stage)) ??
+      roundFor(application.stage),
     isOneRound: filters.stage !== null,
   };
 
@@ -101,7 +103,7 @@ export default async function ApplicantPage({
         unscoredIds={unscoredByRound(items)}
         idsReadAt={idsReadAt}
         reviews={application.reviews}
-        initialRound={roundIn('round') ?? application.shownRound}
+        initialRound={place.round ?? application.shownRound}
         isDecided={roundFor(application.stage) === null}
         isAdmin={isAdmin}
         answers={

@@ -71,15 +71,16 @@ export function queryFromHash(hash: string): string {
 }
 
 /**
- * To the next applicant in a round. The address names the round: someone who was
- * moved a moment ago must not get this score for another one. `search` is the
- * list's filters and search text.
+ * To an applicant, to score a round. The address names the round: someone who was
+ * moved a moment ago must not get this score for another one. No round for a
+ * decided applicant. `search` is the list's filters and search text.
  */
-export function queueHref(
+export function applicantHref(
   id: string,
-  round: ReviewRound,
+  round: ReviewRound | null,
   search: string,
 ): string {
+  if (!round) return `/review/${id}${search}`;
   // A `#` in the search text itself is encoded.
   const [filters, hash] = search.split('#');
   const params = new URLSearchParams(filters);

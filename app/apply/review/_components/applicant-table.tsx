@@ -9,7 +9,7 @@ import {
 } from '@/lib/portal/format';
 import { roundFor, type StageLabels } from '@/lib/portal/stages';
 
-import type { Sort } from '../_lib/address';
+import { applicantHref, type Sort } from '../_lib/address';
 import { isReleased, type ListItem } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
 import { shownRound, type RoundView } from '../_lib/rounds';
@@ -102,7 +102,7 @@ export function ApplicantTable({
               </td>
               <td role="cell" data-cell="name">
                 <Link
-                  href={`/review/${item.id}${search}`}
+                  href={applicantHref(item.id, roundFor(item.stage), search)}
                   prefetch={false}
                   onNavigate={() =>
                     freezeOrder({

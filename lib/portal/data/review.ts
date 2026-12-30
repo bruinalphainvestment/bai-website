@@ -172,10 +172,9 @@ export type SetStageResult =
  */
 export async function setStage(
   viewer: Viewer,
-  applicationId: string,
+  /** With the stage the officer saw. */
+  { applicationId, stage: seen }: SeenStage,
   to: Stage,
-  /** The stage the officer saw. */
-  seen: Stage,
 ): Promise<SetStageResult> {
   requireRole(viewer, 'officer');
   if (!isId(applicationId) || !STAGES.includes(to)) {
