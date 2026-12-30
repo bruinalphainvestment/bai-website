@@ -4,6 +4,7 @@ import type { OfficerViewer } from '@/lib/portal/access';
 
 import { PortalHeader } from '../../_components/portal-header';
 import '../review.css';
+import '../applicant.css';
 import { UnsavedNotice } from './unsaved-notice';
 
 type ReviewPage = 'applicants' | 'release' | 'officers';
