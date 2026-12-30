@@ -90,8 +90,9 @@ export default async function ReviewPage({
 
       {items.length === 0 ? (
         <p className="max-w-prose border-t border-(--ap-hairline) py-12">
-          Nobody has submitted an application yet. Each one shows here as soon
-          as it is submitted; drafts stay private.
+          {mine?.submittedAt ? 'Nobody else' : 'Nobody'} has submitted an
+          application yet. Each one shows here as soon as it is submitted;
+          drafts stay private.
         </p>
       ) : (
         <ApplicantList
