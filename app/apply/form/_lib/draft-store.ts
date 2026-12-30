@@ -8,10 +8,16 @@ import {
   type Question,
 } from '@/lib/portal/types';
 
-import { sameAnswers } from '../../_components/answers';
-import { postFile, postSave, postSubmit } from './api';
+import {
+  asSubmitted,
+  hasUnsubmittedChanges,
+  sameAnswer,
+  sameAnswers,
+} from '../../_components/answers';
+import { postFile, postLatest, postSave, postSubmit } from './api';
+import { dropBackup, readBackup, writeBackup } from './backup';
 import { mergeAnswers } from './merge';
-import type { FormCycle, MyApplication } from './protocol';
+import type { FormCycle, MyApplication, WriteRequest } from './protocol';
 
 /** Why saving has stopped until the person, or the club, does something. */
 export type Block =
@@ -39,9 +45,10 @@ export type Upload = {
 
 export type DraftState = {
   answers: Answers;
-  /** What the server has. */
+  /** What the server has, as far as this page knows. */
   saved: Answers;
-  saving: 'idle' | 'waiting' | 'sending' | 'retrying';
+  /** `checking` until the server has confirmed what it has. */
+  saving: 'checking' | 'idle' | 'waiting' | 'sending' | 'retrying';
   block: Block | null;
   /** Questions changed here and somewhere else; saving waits for a decision. */
   clashes: Clash[] | null;
@@ -49,7 +56,10 @@ export type DraftState = {
   mergedIn: boolean;
   /** Problems only the server could see. */
   serverErrors: FieldErrors;
-  /** The questions changed after this page loaded. */
+  /**
+   * The questions changed after this page loaded. It can't show the new ones,
+   * so saving from here could erase answers to them. It waits for a reload.
+   */
   formChanged: boolean;
   files: Record<string, FileInfo>;
   uploads: Record<string, Upload>;
@@ -60,10 +70,25 @@ export type DraftState = {
 export type SubmitOutcome =
   | 'submitted'
   | 'invalid'
-  /** Stopped by a block or a clash, which the page already shows. */
-  | 'interrupted'
   | 'uploading'
-  | 'unreachable';
+  | 'unreachable'
+  /** The rest are not submitted either, because of something the page shows. */
+  | 'blocked'
+  | 'formChanged'
+  /** Changed somewhere else too. Joined now, but nobody has checked the result. */
+  | 'merged'
+  | 'clash';
+
+export type DraftSource = {
+  cycle: FormCycle;
+  account: string;
+  formId: string;
+  application: MyApplication;
+  /** When the server made this copy. */
+  loadedAt: string;
+};
+
+type Joined = 'ours' | 'merged' | 'clash';
 
 const DEBOUNCE_MS = 900;
 /** Someone who types without a pause still gets saved this often. */
@@ -71,12 +96,9 @@ const MAX_WAIT_MS = 6_000;
 const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
-type Backup = {
-  answers: Answers;
-  base: Answers;
-  /** Sent, with no word back: the server may or may not have them. */
-  unconfirmed: Answers[];
-};
+/** For failures that say it is the wrong account or none at all. */
+const UPLOAD_NEEDS_SIGN_IN =
+  'This file wasn’t uploaded. Sign in again, then choose it again.';
 
 /**
  * The application while it is being filled in: autosave, uploads and submit.
@@ -84,36 +106,51 @@ type Backup = {
  * One request is in flight at a time. Nothing typed is ever dropped: when it
  * can't be saved it stays on the page, and a copy waits in this tab's session
  * storage in case the page has to go away, such as to sign in again.
+ *
+ * It outlives the page component (see `draft-stores.ts`), so coming back to the
+ * form finds what this browser already knew.
  */
 export class DraftStore {
-  private readonly backupKey: string;
+  readonly cycle: FormCycle;
+  private readonly account: string;
+  private readonly application: string;
+  private readonly formId: string;
+  private readonly loadedAt: string;
+
   private state: DraftState;
   private listeners = new Set<() => void>();
   private version: number;
+  /** Sent, with no word back: the server may or may not have them. */
   private unconfirmed: Answers[] = [];
-  private inFlight: Promise<void> | null = null;
+  /** A submit had no answer, so ask whether it worked before saving over it. */
+  private submitUnheard = false;
+  private inFlight: Promise<unknown> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private deadlineTimers: ReturnType<typeof setTimeout>[] = [];
   private dirtySince: number | null = null;
   private failures = 0;
   private uploadCancels = new Map<string, () => void>();
+  /** What both sides of a clash started from. */
+  private clashBase: Answers = {};
+  private hasRestored = false;
   /** The page is going away on purpose, so the browser needn't ask. */
   private leaving = false;
-  /** Everything but the clashes, joined and waiting for them to be settled. */
-  private merged: Answers | null = null;
+  /** Over: it saves nothing and writes nothing from here on. */
+  private retired = false;
 
-  constructor(
-    private readonly cycle: FormCycle,
-    private readonly account: string,
-    private readonly formId: string,
-    application: MyApplication,
-  ) {
-    const answers = this.clean(application.answers);
-    this.backupKey = `bai-application-${application.id}`;
+  constructor(source: DraftSource) {
+    const { application } = source;
+    this.cycle = source.cycle;
+    this.account = source.account;
+    this.application = application.id;
+    this.formId = source.formId;
+    this.loadedAt = source.loadedAt;
     this.version = application.version;
+    const answers = this.clean(application.answers);
     this.state = {
       answers,
       saved: answers,
-      saving: 'idle',
+      saving: 'checking',
       block: null,
       clashes: null,
       mergedIn: false,
@@ -158,7 +195,7 @@ export class DraftStore {
   }
 
   private isDirty(): boolean {
-    return !sameAnswers(this.state.answers, this.state.saved);
+    return hasUnsavedAnswers(this.state);
   }
 
   private isUploading(): boolean {
@@ -169,9 +206,27 @@ export class DraftStore {
 
   // ─── The page's life ──────────────────────────────────────────────────────
 
+  /** Whether a newly loaded page has questions this one can't show. */
+  isOutdatedBy({ formId, loadedAt }: DraftSource): boolean {
+    return (
+      formId !== this.formId && Date.parse(loadedAt) > Date.parse(this.loadedAt)
+    );
+  }
+
+  /** Takes a newer copy from a newly loaded page. An older one is ignored. */
+  receive({ formId, application }: DraftSource): void {
+    if (formId !== this.formId || application.version <= this.version) return;
+    if (this.inFlight || !this.canSave()) return;
+    this.adopt(application);
+  }
+
   /** Call from an effect. Returns the cleanup. */
-  start(serverNow: string): () => void {
-    this.restore();
+  start(): () => void {
+    this.leaving = false;
+    if (!this.hasRestored) {
+      this.hasRestored = true;
+      this.restore();
+    }
     const leavePage = () => {
       this.backUp();
       void this.flush();
@@ -186,6 +241,9 @@ export class DraftStore {
         void this.retry();
       }
     };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void this.check();
+    };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (this.leaving) return;
       const { block } = this.state;
@@ -196,18 +254,19 @@ export class DraftStore {
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', leavePage);
+    window.addEventListener('pageshow', onPageShow);
     window.addEventListener('focus', onReturn);
     window.addEventListener('online', onReturn);
     window.addEventListener('beforeunload', onBeforeUnload);
-    const deadlineTimers = this.watchDeadline(serverNow);
+    void this.check();
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', leavePage);
+      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('focus', onReturn);
       window.removeEventListener('online', onReturn);
       window.removeEventListener('beforeunload', onBeforeUnload);
-      for (const timer of deadlineTimers) clearTimeout(timer);
       leavePage();
     };
   }
@@ -216,55 +275,42 @@ export class DraftStore {
    * Saves just before applications close, then asks the server whether they
    * did. This page's date can be out of date, so it never decides by itself.
    */
-  private watchDeadline(serverNow: string): ReturnType<typeof setTimeout>[] {
-    if (!this.cycle.closesAt) return [];
-    const left = Date.parse(this.cycle.closesAt) - Date.parse(serverNow);
-    if (left <= 0 || left > MAX_TIMER_MS) return [];
-    return [
-      setTimeout(() => void this.flush(), Math.max(0, left - 4_000)),
-      setTimeout(() => void this.send(), left + 500),
+  private watchDeadline(closesIn: number | null): void {
+    for (const timer of this.deadlineTimers) clearTimeout(timer);
+    this.deadlineTimers = [];
+    if (closesIn === null || closesIn <= 0 || closesIn > MAX_TIMER_MS) return;
+    this.deadlineTimers = [
+      setTimeout(() => void this.flush(), Math.max(0, closesIn - 4_000)),
+      setTimeout(() => void this.retry(), closesIn + 500),
     ];
   }
 
+  /** Keeps a copy of what the server may not have, or no copy at all. */
   private backUp(): void {
-    // During a clash the copy made when it began still knows both sides' start.
-    if (!this.isDirty() || this.state.clashes) return;
-    const { answers, saved } = this.state;
-    const backup: Backup = {
+    if (this.retired) return;
+    const { answers, saved, clashes } = this.state;
+    if (!this.isDirty() && this.unconfirmed.length === 0) {
+      dropBackup(this.application);
+      return;
+    }
+    writeBackup(this.application, {
       answers,
-      base: saved,
+      base: clashes ? this.clashBase : saved,
       unconfirmed: this.unconfirmed,
-    };
-    try {
-      sessionStorage.setItem(this.backupKey, JSON.stringify(backup));
-    } catch {
-      // Storage is full or off. The page itself still has everything.
-    }
-  }
-
-  private dropBackup(): void {
-    try {
-      sessionStorage.removeItem(this.backupKey);
-    } catch {
-      // As above.
-    }
+    });
   }
 
   /** Brings back what an earlier page in this tab couldn't save. */
   private restore(): void {
-    let backup: Partial<Backup> | null = null;
-    try {
-      backup = JSON.parse(sessionStorage.getItem(this.backupKey) ?? 'null');
-    } catch {
-      return;
-    }
-    if (!backup?.answers || !backup.base) return;
+    const backup = readBackup(this.application);
+    if (!backup) return;
+    const mine = this.clean(backup.answers);
     // That page also sent this copy on its way out, and it may still arrive.
     this.unconfirmed = [
-      ...(backup.unconfirmed ?? []),
-      this.clean(backup.answers),
+      ...backup.unconfirmed.map((sent) => this.clean(sent)),
+      mine,
     ];
-    this.takeIn(this.clean(backup.base), this.clean(backup.answers), {
+    this.join(this.clean(backup.base), mine, {
       answers: this.state.saved,
       version: this.version,
     });
@@ -280,6 +326,26 @@ export class DraftStore {
     this.leaving = false;
   }
 
+  /** Saves everything, for signing out. False when something still isn't. */
+  finish = async (): Promise<boolean> => {
+    await this.flush();
+    // The first one may only have asked what the server has.
+    if (this.isDirty() && this.state.saving !== 'retrying') await this.flush();
+    return !this.isDirty() && !this.isUploading();
+  };
+
+  /** Stops for good. The backup is left for whoever comes next. */
+  retire(): void {
+    if (this.retired) return;
+    this.backUp();
+    this.retired = true;
+    this.leaving = true;
+    clearTimeout(this.timer);
+    this.watchDeadline(null);
+    for (const cancel of this.uploadCancels.values()) cancel();
+    this.uploadCancels.clear();
+  }
+
   // ─── Editing and saving ───────────────────────────────────────────────────
 
   set = (key: string, value: AnswerValue): void => {
@@ -287,6 +353,10 @@ export class DraftStore {
       answers: { ...this.state.answers, [key]: value },
       serverErrors: without(this.state.serverErrors, key),
     });
+    // Such as an upload that finished behind the question about a clash.
+    if (this.state.clashes && this.updateClashes() === 0) {
+      this.resolveClashes({});
+    }
     this.schedule();
   };
 
@@ -295,18 +365,22 @@ export class DraftStore {
     const { submission } = this.state;
     if (!submission) return;
     this.update({ answers: submission.answers, serverErrors: {} });
+    this.backUp();
     void this.flush();
   };
 
   dismissMerged = (): void => this.update({ mergedIn: false });
 
   private canSave(): boolean {
-    return !this.state.block && !this.state.clashes && !this.state.submitting;
+    return !this.retired && !this.state.block && !this.mustWait();
   }
 
   /** Saves soon, or right away when they have been typing for a while. */
   private schedule(): void {
-    if (!this.canSave() || this.state.saving === 'retrying') return;
+    if (!this.canSave() || this.state.saving === 'retrying') {
+      this.backUp();
+      return;
+    }
     if (this.inFlight) return;
     if (!this.isDirty()) {
       this.settle();
@@ -324,52 +398,111 @@ export class DraftStore {
   private settle(): void {
     clearTimeout(this.timer);
     this.dirtySince = null;
-    this.dropBackup();
-    this.update({ saving: 'idle' });
+    dropBackup(this.application);
+    // Only the check itself can tell that it is done.
+    if (this.state.saving !== 'checking') this.update({ saving: 'idle' });
+  }
+
+  /**
+   * Runs a request when no other is in flight. The one before it can change
+   * everything, so `task` decides what to send when its turn comes. It must not
+   * throw. Null when this store has been retired.
+   */
+  private async run<T>(task: () => Promise<T>): Promise<T | null> {
+    while (this.inFlight) await this.inFlight;
+    if (this.retired) return null;
+    clearTimeout(this.timer);
+    const request = task();
+    this.inFlight = request;
+    const result = await request;
+    this.inFlight = null;
+    // More may have been typed while that was on its way.
+    this.schedule();
+    return result;
   }
 
   /** Saves now if there is anything to save, after any save already on its way. */
   flush = async (): Promise<void> => {
-    clearTimeout(this.timer);
-    if (this.inFlight) await this.inFlight;
-    if (this.isDirty() && this.canSave()) await this.send();
+    await this.run(async () => {
+      const { saving } = this.state;
+      // With nothing to save, what was sent last may have arrived all the same.
+      const isUnsure = saving === 'retrying' || saving === 'checking';
+      if (this.canSave() && (this.isDirty() || isUnsure)) await this.sync();
+    });
   };
 
   /** Tries again now, also when the person may have signed back in. */
   retry = async (): Promise<void> => {
-    clearTimeout(this.timer);
-    const { block } = this.state;
-    if (block === 'signedOut' || block === 'account') {
-      this.update({ block: null });
-    }
-    await this.send();
+    await this.run(() => this.sync());
   };
 
-  private async send(): Promise<void> {
-    if (this.inFlight) return this.inFlight;
-    if (!this.canSave()) return;
-    this.inFlight = this.sendOnce();
-    await this.inFlight;
-    this.inFlight = null;
-    // More may have been typed while that was on its way.
-    if (this.canSave()) this.schedule();
+  /** Asks the server what it has, and takes that in. */
+  private async check(): Promise<void> {
+    await this.run(async () => {
+      if (!this.mustWait()) await this.sendCheck();
+    });
   }
 
-  /** Never throws. */
-  private async sendOnce(): Promise<void> {
-    const { answers } = this.state;
-    clearTimeout(this.timer);
-    this.dirtySince = null;
-    this.update({ saving: 'sending' });
-    this.unconfirmed = [...this.unconfirmed.slice(-4), answers];
+  /** Sending anything now could write over what someone else saved. */
+  private mustWait(): boolean {
+    return this.state.clashes !== null || this.state.formChanged;
+  }
 
+  private async sync(): Promise<void> {
+    if (this.mustWait()) return;
+    if (this.isDirty() && !this.submitUnheard) await this.sendSave();
+    else await this.sendCheck();
+  }
+
+  private writeRequest(answers: Answers): WriteRequest {
+    // Kept until there is an answer, which may never come.
+    this.unconfirmed = [...this.unconfirmed.slice(-4), answers];
+    return {
+      account: this.account,
+      application: this.application,
+      version: this.version,
+      answers,
+    };
+  }
+
+  private async sendCheck(): Promise<void> {
+    this.update({ saving: 'checking' });
     let result;
     try {
-      result = await postSave({
-        account: this.account,
-        version: this.version,
-        answers,
-      });
+      result = await postLatest({ account: this.account });
+    } catch {
+      this.fail();
+      return;
+    }
+
+    this.failures = 0;
+    this.submitUnheard = false;
+    this.noticeForm(result.formId);
+    if (!result.ok) {
+      this.stop(result.reason);
+      return;
+    }
+    if (result.application.id !== this.application) {
+      this.stop('missing');
+      return;
+    }
+    this.watchDeadline(result.closesIn);
+    this.update({ saving: 'idle', block: result.isOpen ? null : 'closed' });
+    if (this.state.formChanged) return;
+    // Worth saying only to someone in the middle of their own edits.
+    const isNews = this.isDirty() && result.application.version > this.version;
+    if (this.adopt(result.application) === 'merged' && isNews) {
+      this.update({ mergedIn: true });
+    }
+  }
+
+  private async sendSave(): Promise<void> {
+    const sent = this.state.answers;
+    this.dirtySince = null;
+    this.update({ saving: 'sending' });
+    let result;
+    try {
+      result = await postSave(this.writeRequest(sent));
     } catch {
       this.fail();
       return;
@@ -378,14 +511,16 @@ export class DraftStore {
     this.failures = 0;
     this.noticeForm(result.formId);
     if (!result.ok) {
-      this.stop(result);
+      if (result.reason === 'conflict') this.handleConflict(result.application);
+      else this.stop(result.reason);
       return;
     }
     this.version = result.version;
     this.unconfirmed = [];
     this.update({
-      saved: this.dropLostFiles(answers, result.errors),
+      saved: this.dropLostFiles(sent, result.errors),
       saving: 'idle',
+      block: null,
       serverErrors: result.errors,
     });
   }
@@ -413,92 +548,112 @@ export class DraftStore {
   }
 
   private fail(): void {
+    if (this.retired) return;
     const delay = RETRY_MS[Math.min(this.failures, RETRY_MS.length - 1)];
     this.failures += 1;
-    this.backUp();
     this.update({ saving: 'retrying' });
+    this.backUp();
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.retry(), delay);
+  }
+
+  private stop(block: Block): void {
+    this.update({ saving: 'idle', block });
+    this.backUp();
   }
 
   private noticeForm(formId: string | undefined): void {
     if (formId && formId !== this.formId) this.update({ formChanged: true });
   }
 
-  private stop(
-    result:
-      | { reason: Block }
-      | { reason: 'conflict'; application: MyApplication },
-  ): void {
-    this.update({ saving: 'idle' });
-    if (result.reason !== 'conflict') {
+  // ─── Changes from somewhere else ──────────────────────────────────────────
+
+  /** A newer version was saved, by another tab or device or by this one unheard. */
+  private handleConflict(application: MyApplication): Joined | 'formChanged' {
+    this.update({ saving: 'idle', block: null });
+    if (this.state.formChanged) {
+      // Their answers may be to questions this page would drop.
       this.backUp();
-      this.update({ block: result.reason });
-      return;
+      return 'formChanged';
     }
-    const { application } = result;
+    const joined = this.adopt(application);
+    if (joined === 'merged') this.update({ mergedIn: true });
+    return joined;
+  }
+
+  private adopt(application: MyApplication): Joined {
     this.update({
       files: { ...this.state.files, ...application.files },
       submission: this.submissionOf(application),
     });
-    const wasOurs = this.takeIn(this.state.saved, this.state.answers, {
+    return this.join(this.state.saved, this.state.answers, {
       answers: this.clean(application.answers),
       version: application.version,
     });
-    if (!wasOurs && !this.state.clashes) this.update({ mergedIn: true });
   }
 
   /**
    * Joins these edits with what the server has, and asks where both changed.
-   * True when what the server has came from this page.
+   * It is `ours` when what the server has came from this page.
    */
-  private takeIn(
+  private join(
     base: Answers,
     mine: Answers,
     theirs: { answers: Answers; version: number },
-  ): boolean {
+  ): Joined {
+    this.version = theirs.version;
     // A save that worked but whose reply was lost comes back looking like
-    // someone else's edit.
-    const wasOurs = this.unconfirmed.some((sent) =>
-      sameAnswers(sent, theirs.answers),
+    // someone else's edit. A submit that did was also trimmed on the way.
+    const ours = this.unconfirmed.find(
+      (sent) =>
+        sameAnswers(sent, theirs.answers) ||
+        sameAnswers(asSubmitted(this.cycle.sections, sent), theirs.answers),
     );
     const { answers, clashes } = mergeAnswers(
-      wasOurs ? theirs.answers : base,
+      ours ?? base,
       mine,
       theirs.answers,
     );
-    this.version = theirs.version;
-
-    if (clashes.length > 0) {
-      this.merged = answers;
-      this.update({ answers: mine, saved: base });
-      this.backUp();
-      this.update({
-        saved: theirs.answers,
-        clashes: clashes.map((key) => ({
-          key,
-          mine: mine[key],
-          theirs: theirs.answers[key],
-        })),
-      });
-      return wasOurs;
+    if (ours || clashes.length === 0) {
+      this.update({ answers, saved: theirs.answers });
+      return ours ? 'ours' : 'merged';
     }
-    this.update({ answers, saved: theirs.answers });
-    this.schedule();
-    return wasOurs;
+    this.clashBase = base;
+    this.update({ answers: mine, saved: theirs.answers });
+    this.updateClashes();
+    this.backUp();
+    return 'clash';
+  }
+
+  /** Returns how many there are now. */
+  private updateClashes(): number {
+    const { answers, saved } = this.state;
+    const { clashes } = mergeAnswers(this.clashBase, answers, saved);
+    this.update({
+      clashes: clashes.map((key) => ({
+        key,
+        mine: answers[key],
+        theirs: saved[key],
+      })),
+    });
+    return clashes.length;
   }
 
   /** The person has chosen an answer for each clash. */
   resolveClashes = (keep: Record<string, 'mine' | 'theirs'>): void => {
-    const { clashes } = this.state;
-    if (!clashes || !this.merged) return;
-    const answers = { ...this.merged };
-    for (const { key, theirs } of clashes) {
+    if (!this.state.clashes) return;
+    const { saved } = this.state;
+    const { answers, clashes } = mergeAnswers(
+      this.clashBase,
+      this.state.answers,
+      saved,
+    );
+    for (const key of clashes) {
       if (keep[key] !== 'theirs') continue;
+      const theirs = saved[key];
       if (theirs === undefined) delete answers[key];
       else answers[key] = theirs;
     }
-    this.merged = null;
     this.update({ answers, clashes: null });
     this.schedule();
     void this.flush();
@@ -517,7 +672,7 @@ export class DraftStore {
     this.update({ serverErrors: without(this.state.serverErrors, key) });
     this.setUpload(key, { name, progress: 0, error: null });
     const { reply, cancel } = postFile(
-      { cycleId: this.cycle.id, questionKey: key, file },
+      { account: this.account, cycleId: this.cycle.id, questionKey: key, file },
       (progress) => this.setUpload(key, { name, progress, error: null }),
     );
     this.uploadCancels.set(key, cancel);
@@ -535,9 +690,14 @@ export class DraftStore {
       void this.flush();
       return;
     }
-    this.setUpload(key, { name, progress: null, error: result.error });
-    if (result.status === 401) this.stop({ reason: 'signedOut' });
-    if (result.status === 403) this.stop({ reason: 'closed' });
+    const block = blockFor(result);
+    const needsSignIn = block === 'signedOut' || block === 'account';
+    this.setUpload(key, {
+      name,
+      progress: null,
+      error: needsSignIn ? UPLOAD_NEEDS_SIGN_IN : result.error,
+    });
+    if (block) this.stop(block);
   };
 
   cancelUpload = (key: string): void => {
@@ -564,30 +724,45 @@ export class DraftStore {
 
   submit = async (): Promise<SubmitOutcome> => {
     if (this.isUploading()) return 'uploading';
-    clearTimeout(this.timer);
-    if (this.inFlight) await this.inFlight;
-    clearTimeout(this.timer);
-    if (this.state.block === 'signedOut' || this.state.block === 'account') {
-      this.update({ block: null });
-    }
-    if (!this.canSave()) return 'interrupted';
-
     this.update({ submitting: true });
+    let outcome = await this.run(() => this.sendSubmit());
+    if (outcome === 'ours') outcome = await this.run(() => this.sendSubmit());
+    this.update({ submitting: false });
+    if (outcome === null) return 'blocked';
+    // Twice in a row, so something else is going on. They can look and decide.
+    return outcome === 'ours' ? 'merged' : outcome;
+  };
+
+  private whyNotSubmit(): SubmitOutcome | null {
+    if (this.state.clashes) return 'clash';
+    if (this.state.formChanged) return 'formChanged';
+    return this.canSave() ? null : 'blocked';
+  }
+
+  private isSubmitted(): boolean {
+    const { answers, submission } = this.state;
+    return (
+      submission !== null &&
+      !hasUnsubmittedChanges(this.cycle.sections, answers, submission.answers)
+    );
+  }
+
+  /** `ours` when a save from this page got in the way, so it's worth sending again. */
+  private async sendSubmit(): Promise<SubmitOutcome | 'ours'> {
+    const refusal = this.whyNotSubmit();
+    if (refusal) return refusal;
+    const sent = this.state.answers;
     let result;
     try {
-      result = await postSubmit({
-        account: this.account,
-        version: this.version,
-        answers: this.state.answers,
-      });
+      result = await postSubmit(this.writeRequest(sent));
     } catch {
-      this.update({ submitting: false });
-      if (this.isDirty()) this.fail();
+      this.submitUnheard = true;
+      this.fail();
       return 'unreachable';
     }
 
     this.failures = 0;
-    this.update({ submitting: false, saving: 'idle' });
+    this.submitUnheard = false;
     this.noticeForm(result.formId);
     if (result.ok) {
       const { application } = result;
@@ -595,24 +770,65 @@ export class DraftStore {
       this.version = application.version;
       this.unconfirmed = [];
       this.update({
-        answers: accepted,
+        // They may have gone on typing, or added a file, since it was sent.
+        answers: mergeAnswers(sent, this.state.answers, accepted).answers,
         saved: accepted,
+        saving: 'idle',
         serverErrors: {},
         files: { ...this.state.files, ...application.files },
         submission: this.submissionOf(application),
         mergedIn: false,
       });
-      this.settle();
       return 'submitted';
     }
-    if (result.reason === 'invalid') {
-      this.update({ serverErrors: result.errors });
-      this.schedule();
-      return 'invalid';
+    switch (result.reason) {
+      case 'invalid': {
+        const { answers, formChanged } = this.state;
+        const { errors } = result;
+        this.unconfirmed = [];
+        this.update({
+          saving: 'idle',
+          serverErrors: Object.fromEntries(
+            Object.entries(errors).filter(([key]) =>
+              sameAnswer(answers[key], sent[key]),
+            ),
+          ),
+        });
+        return formChanged ? 'formChanged' : 'invalid';
+      }
+      case 'conflict': {
+        const joined = this.handleConflict(result.application);
+        // An earlier submit arrived after all, and officers have these answers.
+        return joined === 'ours' && this.isSubmitted() ? 'submitted' : joined;
+      }
+      default:
+        this.stop(result.reason);
+        return 'blocked';
     }
-    this.stop(result);
-    return 'interrupted';
-  };
+  }
+}
+
+/** Whether anything on the page isn't on the server yet. */
+export function hasUnsavedAnswers({
+  answers,
+  saved,
+}: Pick<DraftState, 'answers' | 'saved'>): boolean {
+  return !sameAnswers(answers, saved);
+}
+
+/** Why a refused upload means that saving won't work either, if it does. */
+function blockFor({
+  status,
+  error,
+}: {
+  status: number;
+  error: string;
+}): Block | null {
+  if (status === 401) return 'signedOut';
+  if (status === 403) return 'closed';
+  // A 409 is also how it says that there are too many files.
+  if (status === 409 && error === 'account') return 'account';
+  return null;
 }
 
 function without(errors: FieldErrors, key: string): FieldErrors {
@@ -636,12 +852,4 @@ function refuseFile(file: File): string | null {
   }
   if (file.size === 0) return 'That file is empty. Choose another one.';
   return null;
-}
-
-/** Whether what officers see is behind what is on this page. */
-export function hasUnsubmittedChanges(state: DraftState): boolean {
-  return (
-    state.submission !== null &&
-    !sameAnswers(state.answers, state.submission.answers)
-  );
 }

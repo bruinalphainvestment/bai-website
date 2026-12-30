@@ -32,9 +32,8 @@ export function ClashDialog({
   onResolve: (keep: Record<string, Side>) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [keep, setKeep] = useState<Record<string, Side>>(() =>
-    Object.fromEntries(clashes.map(({ key }) => [key, 'mine'])),
-  );
+  /** Theirs where chosen, and this page's answer everywhere else. */
+  const [keep, setKeep] = useState<Record<string, Side>>({});
 
   useEffect(() => {
     const dialog = ref.current;
@@ -47,8 +46,12 @@ export function ClashDialog({
       ref={ref}
       className="ap-dialog"
       aria-labelledby="clash-heading"
-      // Escape would leave the choice unmade and saving stuck.
+      // Leaving without a choice would leave saving stuck. A browser lets a
+      // page refuse once, so a second Escape or Back closes it all the same.
       onCancel={(event) => event.preventDefault()}
+      onClose={() => {
+        if (ref.current && !ref.current.open) ref.current.showModal();
+      }}
     >
       <form
         onSubmit={(event) => {
@@ -77,7 +80,7 @@ export function ClashDialog({
                       <input
                         type="radio"
                         name={`clash-${clash.key}`}
-                        checked={keep[clash.key] === side}
+                        checked={(keep[clash.key] ?? 'mine') === side}
                         onChange={() =>
                           setKeep((sides) => ({ ...sides, [clash.key]: side }))
                         }

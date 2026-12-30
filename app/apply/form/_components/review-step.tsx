@@ -1,20 +1,24 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { FieldErrors, FormSection } from '@/lib/portal/types';
 
 import { AnswerList } from '../../_components/answer-list';
 import { count, pacificMoment } from '../../_components/format';
 import { Link } from '../../_components/link';
-import {
-  hasUnsubmittedChanges,
-  type DraftState,
-  type SubmitOutcome,
-} from '../_lib/draft-store';
+import type { DraftState, SubmitOutcome } from '../_lib/draft-store';
 import type { Step } from './step-nav';
 
+/** Beside the button, for as long as it hasn't gone through. */
 const SUBMIT_TROUBLE: Partial<Record<SubmitOutcome, string>> = {
+  merged:
+    'Your application isn’t submitted yet. It was also changed in another tab or on another device, and we brought those changes in. Check your answers, then submit again.',
+  clash:
+    'Your application isn’t submitted yet. Check the answers you kept, then submit again.',
+  formChanged:
+    'Your application isn’t submitted yet. The club changed this form. Reload the page, check your answers, then submit again.',
+  blocked: 'Your application wasn’t submitted.',
   unreachable:
     'We couldn’t confirm that your application went through. Check your connection and submit again. Submitting twice is fine.',
   uploading: 'Your file is still uploading. Wait for it to finish, then submit.',
@@ -25,6 +29,7 @@ export function ReviewStep({
   closesAt,
   state,
   problems,
+  hasChanges,
   onGo,
   onSubmit,
   onDiscard,
@@ -33,15 +38,24 @@ export function ReviewStep({
   closesAt: string | null;
   state: DraftState;
   problems: FieldErrors;
+  /** Since it was submitted. */
+  hasChanges: boolean;
   onGo: (step: Step, questionKey?: string) => void;
   onSubmit: () => Promise<SubmitOutcome>;
   onDiscard: () => void;
 }) {
   const [outcome, setOutcome] = useState<SubmitOutcome | null>(null);
   const missingRef = useRef<HTMLHeadingElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
   const { submission, submitting } = state;
-  const hasChanges = hasUnsubmittedChanges(state);
   const isUpToDate = submission !== null && !hasChanges;
+
+  // The dialog took focus with it. Submitting is what they were doing.
+  const isChoosing = state.clashes !== null;
+  const mustSubmitAgain = outcome === 'clash' && !isChoosing;
+  useEffect(() => {
+    if (mustSubmitAgain) submitRef.current?.focus();
+  }, [mustSubmitAgain]);
 
   const all = { ...problems, ...state.serverErrors };
   const missing = sections.flatMap((section, index) =>
@@ -148,9 +162,11 @@ export function ReviewStep({
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
               <button
+                ref={submitRef}
                 type="button"
                 className="ap-button max-[26rem]:w-full"
                 disabled={submitting || state.block !== null}
+                aria-describedby="submit-trouble"
                 onClick={handleSubmit}
               >
                 {submitting
@@ -161,8 +177,8 @@ export function ReviewStep({
               </button>
               {submission ? <Discard onDiscard={onDiscard} /> : null}
             </div>
-            <div role="alert">
-              {outcome && SUBMIT_TROUBLE[outcome] ? (
+            <div id="submit-trouble" role="alert">
+              {outcome && SUBMIT_TROUBLE[outcome] && !isChoosing ? (
                 <p className="ap-field-error mt-5 max-w-[56ch]">
                   {SUBMIT_TROUBLE[outcome]}
                 </p>

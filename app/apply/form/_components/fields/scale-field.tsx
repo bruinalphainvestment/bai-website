@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react';
 
 import {
+  ClearAnswer,
   describedBy,
   fieldId,
   GroupField,
@@ -86,6 +87,7 @@ export function ScaleField(props: FieldProps<string>) {
           </span>
         </p>
       ) : null}
+      <ClearAnswer {...props} />
     </GroupField>
   );
 }

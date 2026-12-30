@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import type { Question } from '../../lib/portal/types';
 import {
   expectAccessible,
+  fillApplication,
   moveStage,
   PORTAL,
   releaseStage,
+  remoteApplication,
   samplePdf,
   signIn,
   signInAsAdmin,
@@ -41,6 +44,49 @@ async function openSection(page: Page, name: string | RegExp): Promise<void> {
     .getByRole('navigation', { name: 'Application sections' })
     .getByRole('button', { name })
     .click();
+}
+
+async function openAccountMenu(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+}
+
+/** Leaves the form by a link, so that Back shows it as it was first loaded. */
+async function goToStatus(page: Page): Promise<void> {
+  const link = page.getByRole('link', { name: 'Status', exact: true });
+  if (!(await link.isVisible())) await openAccountMenu(page);
+  await link.click();
+  await expect(page).toHaveURL('/status');
+}
+
+/**
+ * Opens the form with one question changed, as an officer could in Sanity. It
+ * is reached by a link, because the sample form itself can't change.
+ */
+async function openFormWith(
+  page: Page,
+  key: string,
+  changes: Partial<Question>,
+): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/form' && url.searchParams.has('_rsc'),
+    async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      let count = 0;
+      const changed = body.replace(
+        new RegExp(`\\{"key":"${key}","type":(?:[^{}]|\\{[^{}]*\\})*\\}`, 'g'),
+        (json) => {
+          count += 1;
+          return JSON.stringify({ ...(JSON.parse(json) as Question), ...changes });
+        },
+      );
+      expect(count, `${key} found`).toBeGreaterThan(0);
+      await route.fulfill({ response, body: changed });
+    },
+  );
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Start your application' }).click();
+  await expect(heading(page, 'About You')).toBeVisible();
 }
 
 const errors: string[] = [];
@@ -101,7 +147,17 @@ test('applies from start to finish, then edits and resubmits', async ({
   await page.getByRole('link', { name: 'See your status' }).click();
   await expect(page).toHaveURL('/status');
   await expect(heading(page, 'We have your application')).toBeVisible();
-  await page.getByText('What you submitted').click();
+
+  // Back to the form, which first loaded before anything was typed.
+  await page.goBack();
+  await expect(page).toHaveURL('/form?step=done');
+  await expect(heading(page, 'We have your application')).toBeVisible();
+  await expectSaved(page);
+  await openSection(page, /About You/);
+  await expect(nameField(page)).toHaveValue('Riley Park');
+  await page.goto('/status');
+
+  await page.getByText('Your submission').click();
   await expect(page.getByText('Dumplings')).toBeVisible();
   await expect(page.getByRole('link', { name: 'resume.pdf' })).toBeVisible();
 
@@ -113,7 +169,7 @@ test('applies from start to finish, then edits and resubmits', async ({
     page.getByText('You have changes you haven’t resubmitted.'),
   ).toBeVisible();
   await page.goto('/status');
-  await page.getByText('What you submitted').click();
+  await page.getByText('Your submission').click();
   await expect(page.getByText('Riley Park', { exact: true }).last())
     .toBeVisible();
   await expect(page.getByText('Riley J. Park')).toHaveCount(0);
@@ -122,7 +178,7 @@ test('applies from start to finish, then edits and resubmits', async ({
   await page.getByRole('button', { name: 'Resubmit application' }).click();
   await expect(heading(page, 'We have your application')).toBeVisible();
   await page.goto('/status');
-  await page.getByText('What you submitted').click();
+  await page.getByText('Your submission').click();
   await expect(page.getByText('Riley J. Park')).toBeVisible();
 });
 
@@ -148,6 +204,125 @@ test('keeps answers and the place in the form after a reload', async ({
   await expect(
     page.getByRole('link', { name: 'Continue your application' }),
   ).toBeVisible();
+});
+
+test('shows nothing older than it knows after going Back', async ({ page }) => {
+  const person = await signIn(page, 'Bea Lindqvist');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Start your application' }).click();
+  await answerName(page, 'Bea Lindqvist');
+  await goToStatus(page);
+
+  // It shows what this browser saved, and says nothing about the server yet.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/form/latest', async (route) => {
+    await held;
+    await route.continue();
+  });
+  // Meanwhile it was submitted on another device.
+  const other = await fillApplication(page, person, { name: 'On my phone' });
+  await other.submit();
+  await page.goBack();
+  await expect(nameField(page)).toHaveValue('Bea Lindqvist');
+  await expect(saveStatus(page)).toHaveText('Checking');
+
+  release();
+  await expectSaved(page);
+  await expect(nameField(page)).toHaveValue('On my phone');
+  await expect(page.getByText(/You submitted this application/)).toBeVisible();
+});
+
+test('submits by itself when only its own save got in the way', async ({
+  page,
+}) => {
+  const person = await signIn(page, 'Tomas Weil');
+  await fillApplication(page, person);
+  await page.goto('/form?step=1');
+  await expectSaved(page);
+  // The save arrives, but this page never hears that it did.
+  await page.route('**/form/save', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await nameField(page).fill('Tomas B. Weil');
+  await expect(saveStatus(page)).toContainText('trying again');
+  await openSection(page, 'Review and submit');
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await expect(heading(page, 'We have your application')).toBeVisible();
+  await page.goto('/status');
+  await page.getByText('Your submission').click();
+  await expect(page.getByText('Tomas B. Weil')).toBeVisible();
+});
+
+test('says that it isn’t submitted when another tab got in the way', async ({
+  page,
+}) => {
+  const person = await signIn(page, 'Farah Aziz');
+  const other = await fillApplication(page, person);
+  await page.goto('/form?step=review');
+  await expectSaved(page);
+  const submit = page.getByRole('button', { name: 'Submit application' });
+
+  await other.save({ majors: 'Mathematics' });
+  await submit.click();
+  await expect(
+    page.getByText(/isn’t submitted yet\. It was also changed in another tab/),
+  ).toBeVisible();
+  await expect(submit).toHaveAccessibleDescription(/isn’t submitted yet/);
+  await expect(page.getByText('Mathematics')).toBeVisible();
+  await expectAccessible(page);
+
+  // Now the same answer is different on both sides.
+  await openSection(page, /About You/);
+  await page.route('**/form/save', (route) => route.abort());
+  await nameField(page).fill('Typed here');
+  await other.save({ name: 'Typed there' });
+  await openSection(page, 'Review and submit');
+  await submit.click();
+  const dialog = page.getByRole('dialog', { name: /1 answer in two places/ });
+  await dialog.getByRole('button', { name: 'Keep this answer' }).click();
+  await expect(
+    page.getByText(/isn’t submitted yet\. Check the answers you kept/),
+  ).toBeVisible();
+  await expect(submit).toBeFocused();
+
+  await submit.click();
+  await expect(heading(page, 'We have your application')).toBeVisible();
+});
+
+test('keeps what was typed and uploaded while submitting', async ({ page }) => {
+  const person = await signIn(page, 'Jonas Eide');
+  await fillApplication(page, person);
+  await page.goto('/form?step=review');
+  await expectSaved(page);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/form/submit', async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Submit application' }).click();
+  await openSection(page, /About You/);
+  await nameField(page).fill('Typed while submitting');
+  await page
+    .getByLabel('Replace resume.pdf')
+    .setInputFiles(samplePdf('newer.pdf'));
+  await expect(page.getByRole('link', { name: /Open newer.pdf/ })).toBeVisible();
+
+  const saved = page.waitForResponse('**/form/save');
+  release();
+  await expect(heading(page, 'We have your application')).toBeVisible();
+  await expect(
+    page.getByText('You have changes you haven’t resubmitted.'),
+  ).toBeVisible();
+  await saved;
+  await expectSaved(page);
+  await page.goto('/form?step=1');
+  await expect(nameField(page)).toHaveValue('Typed while submitting');
+  await expect(page.getByRole('link', { name: /Open newer.pdf/ })).toBeVisible();
 });
 
 test('says what is missing, beside the question and before submitting', async ({
@@ -288,8 +463,11 @@ test('asks which answer to keep when two tabs changed the same one', async ({
   await expect(dialog.getByText('From the second tab')).toBeVisible();
   await expect(saveStatus(other)).toHaveText('Not saved');
   await expectAccessible(other);
-  await other.keyboard.press('Escape');
-  await expect(dialog).toBeVisible();
+  // A page can refuse to close once. After that the browser closes it anyway.
+  for (let press = 0; press < 4; press += 1) {
+    await other.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+  }
 
   await dialog.getByRole('radio', { name: /Saved from the other tab/ }).check();
   await dialog.getByRole('button', { name: 'Keep this answer' }).click();
@@ -375,13 +553,22 @@ test('keeps what was typed when the session ends', async ({
   // Someone else signs in here: they must not get these answers.
   await signIn(page, 'Another Person');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.getByText(/signed in to a different account/)).toBeVisible();
+  const wrongAccount = page.getByText(/signed in to a different account/);
+  await expect(wrongAccount).toBeVisible();
 
   await signIn(page, person.name, { email: person.email });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expectSaved(page);
   await page.reload();
   await expect(nameField(page)).toHaveValue('Typed after signing out');
+
+  // Nor a file.
+  await expectSaved(page);
+  await signIn(page, 'Another Person');
+  await page.getByLabel('Upload your resume').setInputFiles(samplePdf());
+  await expect(page.getByText(/This file wasn’t uploaded/)).toBeVisible();
+  await expect(wrongAccount).toBeVisible();
+  await expect(saveStatus(page)).toHaveText('Saved');
 });
 
 test('says so when applications close in the middle of an answer', async ({
@@ -397,6 +584,17 @@ test('says so when applications close in the middle of an answer', async ({
   await expect(page.getByText(/wasn’t submitted in time/)).toBeVisible();
   await expect(saveStatus(page)).toHaveText('Not saved');
   await expect(nameField(page)).toHaveValue('Too late');
+
+  // The page is told of the close with everything already saved.
+  await page.route('**/form/latest', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as object;
+    await route.fulfill({ response, json: { ...body, isOpen: false } });
+  });
+  await signIn(page, 'Just In Time');
+  await page.goto('/form');
+  await expect(page.getByText('Applications have closed.')).toBeVisible();
+  await expectSaved(page);
 });
 
 test('offers a reload when the questions have changed', async ({ page }) => {
@@ -412,6 +610,154 @@ test('offers a reload when the questions have changed', async ({ page }) => {
   await page.getByRole('button', { name: 'Reload' }).click();
   await expect(nameField(page)).toHaveValue('Gus Moreau');
   await expect(page.getByText(/The club changed this form/)).toHaveCount(0);
+});
+
+test('stops saving when a newer form has answers it can’t show', async ({
+  page,
+}) => {
+  const person = await signIn(page, 'Rosa Klein');
+  await page.goto('/form');
+  await expectSaved(page);
+  const other = await remoteApplication(page, person);
+  await other.save({ name: 'From the newer form' });
+
+  let saves = 0;
+  await page.route('**/form/save', async (route) => {
+    saves += 1;
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      application: { answers: object };
+    };
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        application: {
+          ...body.application,
+          answers: { ...body.application.answers, 'a-new-question': 'Kept' },
+        },
+        formId: 'a-newer-form',
+      },
+    });
+  });
+  const majors = page.getByLabel(/What are your major/);
+  await majors.fill('History');
+  await expect(page.getByText(/The club changed this form/)).toBeVisible();
+  await expect(saveStatus(page)).toHaveText('Not saved');
+  await majors.fill('History and Economics');
+  await majors.blur();
+  await page.waitForTimeout(1500);
+  expect(saves).toBe(1);
+
+  await page.unroute('**/form/save');
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(majors).toHaveValue('History and Economics');
+  await expect(nameField(page)).toHaveValue('From the newer form');
+  await expectSaved(page);
+});
+
+test('never writes to an application from another cycle', async ({ page }) => {
+  const person = await signIn(page, 'Otto Brandt');
+  const application = await fillApplication(page, person);
+  for (const path of ['save', 'submit']) {
+    const response = await page.request.post(`/form/${path}`, {
+      headers: { origin: PORTAL.open },
+      data: {
+        account: person.id,
+        application: randomUUID(),
+        version: 1,
+        answers: { name: 'From last quarter' },
+      },
+    });
+    expect(await response.json(), path).toEqual({
+      ok: false,
+      reason: 'missing',
+      formId: expect.any(String),
+    });
+  }
+  await application.submit();
+  await page.goto('/status');
+  await page.getByText('Your submission').click();
+  await expect(page.getByText('Otto Brandt').last()).toBeVisible();
+});
+
+test('clears an optional choice', async ({ page }) => {
+  await signIn(page, 'Lou Marchetti');
+  await openFormWith(page, 'ambition', { required: false });
+  await openSection(page, /Getting to Know You/);
+  const eight = page.getByRole('radio', { name: '8', exact: true });
+  await expect(page.getByRole('button', { name: /^Clear answer/ })).toHaveCount(0);
+  await eight.check();
+  await expectSaved(page);
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: /^Clear answer/ }).click();
+  await expect(eight).not.toBeChecked();
+  await expect(page.getByRole('radio', { name: '1', exact: true })).toBeFocused();
+  await expect(saveStatus(page)).toHaveText('Saving');
+  await expectSaved(page);
+  await page.reload();
+  await expect(eight).toBeVisible();
+  await expect(eight).not.toBeChecked();
+});
+
+test('clears an optional choice between words', async ({ page }) => {
+  await signIn(page, 'Mio Tanaka');
+  await openFormWith(page, 'grade', { required: false, allowOther: true });
+  await page.getByRole('radio', { name: 'Other' }).check();
+  await page.getByLabel(/^Other, for/).fill('Exchange student');
+  await page.getByRole('button', { name: /^Clear answer/ }).click();
+  await expect(page.getByLabel(/^Other, for/)).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Freshman' })).toBeFocused();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+});
+
+test('leads to a blank “Other” when every other choice is off', async ({
+  page,
+}) => {
+  await signIn(page, 'Zed Okafor');
+  await openFormWith(page, 'grade', {
+    type: 'multiChoice',
+    allowOther: true,
+    maxChoices: 2,
+  });
+  await nameField(page).fill('Zed Okafor');
+  await page.getByLabel('What is your UCLA email?').fill('zed@g.ucla.edu');
+  await page.getByRole('checkbox', { name: 'Junior' }).check();
+  await page.getByRole('checkbox', { name: 'Other' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Freshman' })).toBeDisabled();
+
+  await continueButton(page).click();
+  const other = page.getByLabel(/^Other, for/);
+  await expect(other).toBeFocused();
+  await expect(other).toHaveAccessibleDescription(
+    /Fill in your answer for "Other"/,
+  );
+  await expectAccessible(page);
+});
+
+test('agrees everywhere about what still has to be resubmitted', async ({
+  page,
+}) => {
+  const person = await signIn(page, 'Ada Fenn');
+  await submitApplication(page, person);
+  const other = await remoteApplication(page, person);
+  // A space at the end changes nothing that submitting would.
+  await other.save({ name: 'Ada Fenn ' });
+  const changes = page.getByText('You have changes you haven’t resubmitted.');
+  await page.goto('/status');
+  await expect(heading(page, 'We have your application')).toBeVisible();
+  await expect(changes).toHaveCount(0);
+  await page.goto('/form?step=1');
+  await expectSaved(page);
+  await expect(page.getByText(/You submitted this application/)).toBeVisible();
+  await expect(changes).toHaveCount(0);
+
+  await other.save({ name: 'Ada B. Fenn' });
+  await page.goto('/status');
+  await expect(changes).toBeVisible();
+  await page.goto('/form?step=1');
+  await expect(changes).toBeVisible();
 });
 
 test('lets a submitted application be put back as it was', async ({ page }) => {
@@ -497,13 +843,131 @@ test('signs out from the account menu', async ({ page }) => {
   await page.goto('/status');
   await expect(heading(page, 'You haven’t started yet')).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await openAccountMenu(page);
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL('/');
   await expect(
     page.getByRole('button', { name: 'Continue with Google' }),
   ).toBeVisible();
+});
+
+test('saves an officer’s review when they sign out from another page', async ({
+  page,
+  browser,
+}) => {
+  const applicant = await signIn(page, 'Wren Castillo');
+  const { applicationId } = await submitApplication(page, applicant);
+  const context = await browser.newContext();
+  const officer = await context.newPage();
+  officer.on('dialog', (dialog) => void dialog.accept());
+  await signInAsAdmin(officer);
+  const openNotes = async () => {
+    await officer.goto(`/review/${applicationId}`);
+    const review = officer.getByRole('button', { name: /^My review/ });
+    if (await review.isVisible()) await review.click();
+    return officer.getByLabel('Notes');
+  };
+
+  await officer.route('**/my-review', (route) => route.abort());
+  await (await openNotes()).fill('Written before leaving');
+  await expect(officer.getByText(/No connection/).first()).toBeVisible();
+  await officer.goto('/status');
+  await openAccountMenu(officer);
+  const signOut = officer.getByRole('button', { name: 'Sign out', exact: true });
+  await signOut.click();
+  await expect(
+    officer.getByText(/Some of your changes aren’t saved/),
+  ).toBeVisible();
+  await officer.getByRole('button', { name: 'Stay signed in' }).click();
+
+  await officer.unroute('**/my-review');
+  await openAccountMenu(officer);
+  await signOut.click();
+  await expect(
+    officer.getByRole('button', { name: 'Continue with Google' }),
+  ).toBeVisible();
+  expect(
+    await officer.evaluate(() =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith('bai-')),
+    ),
+  ).toEqual([]);
+  await signInAsAdmin(officer);
+  await expect(await openNotes()).toHaveValue('Written before leaving');
+  await context.close();
+
+  // Applicants never download the code for reviews, not even to sign out.
+  const scripts: Promise<string>[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('.js')) {
+      scripts.push(response.text().catch(() => ''));
+    }
+  });
+  await page.goto('/status');
+  await openAccountMenu(page);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Continue with Google' }),
+  ).toBeVisible();
+  const code = await Promise.all(scripts);
+  expect(code.length).toBeGreaterThan(0);
+  expect(code.some((text) => text.includes('/my-review'))).toBe(false);
+});
+
+test('saves before signing out, and leaves nothing behind', async ({ page }) => {
+  const prompts: string[] = [];
+  page.on('dialog', (dialog) => {
+    prompts.push(dialog.type());
+    void dialog.accept();
+  });
+  const kept = () =>
+    page.evaluate(() =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith('bai-')),
+    );
+  const signedOut = page.getByRole('button', { name: 'Continue with Google' });
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+
+  const person = await signIn(page, 'Nell Farrow');
+  await page.goto('/form');
+  await expectSaved(page);
+  await nameField(page).pressSequentially('Typed just before');
+  await openAccountMenu(page);
+  await signOut.click();
+  await expect(signedOut).toBeVisible();
+  expect(await kept()).toEqual([]);
+
+  // Signing out fails: they are told, and nothing is lost.
+  await signIn(page, person.name, { email: person.email });
+  await page.goto('/form');
+  await expect(nameField(page)).toHaveValue('Typed just before');
+  await page.route('**/api/auth/sign-out', (route) => route.abort());
+  await openAccountMenu(page);
+  await signOut.click();
+  await expect(page.getByText(/Sign out didn’t work/)).toBeVisible();
+  await expect(nameField(page)).toHaveValue('Typed just before');
+  await page.unroute('**/api/auth/sign-out');
+
+  // Saving fails: they are asked first.
+  await page.keyboard.press('Escape');
+  await page.route('**/form/save', (route) => route.abort());
+  await nameField(page).fill('Can’t be saved');
+  await expect(saveStatus(page)).toContainText('trying again');
+  expect(await kept()).toHaveLength(1);
+  await openAccountMenu(page);
+  await signOut.click();
+  await expect(page.getByText(/Some of your changes aren’t saved/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Sign out anyway' }),
+  ).toBeFocused();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Stay signed in' }).click();
+  await expect(nameField(page)).toHaveValue('Can’t be saved');
+  await openAccountMenu(page);
+  await signOut.click();
+  await page.getByRole('button', { name: 'Sign out anyway' }).click();
+  await expect(signedOut).toBeVisible();
+  expect(await kept()).toEqual([]);
+  expect(prompts).toEqual([]);
 });
 
 test('explains a failed sign-in in plain words', async ({ page }) => {

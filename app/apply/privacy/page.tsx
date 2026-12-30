@@ -2,15 +2,16 @@ import type { Metadata } from 'next';
 
 import { getViewer } from '@/lib/portal/access';
 
+import { loadContactEmail } from '../_components/contact-email';
 import { PortalHeader } from '../_components/portal-header';
 
 export const metadata: Metadata = {
   title: 'Privacy | Bruin Alpha Investment at UCLA',
 };
 
-const EMAIL = 'info@bruinalphainvestment.com';
+type Section = { heading: string; body: React.ReactNode };
 
-const SECTIONS: { heading: string; body: React.ReactNode }[] = [
+const sectionsFor = (contactEmail: string): Section[] => [
   {
     heading: 'What we collect',
     body: (
@@ -20,8 +21,8 @@ const SECTIONS: { heading: string; body: React.ReactNode }[] = [
           you sign in. We never see your Google password.
         </li>
         <li>
-          What you put in your application: your answers and the files you
-          upload, such as your resume.
+          Your application: your answers and the files you upload, such as your
+          resume.
         </li>
       </ul>
     ),
@@ -49,8 +50,9 @@ const SECTIONS: { heading: string; body: React.ReactNode }[] = [
           and Google handles signing in.
         </p>
         <p>
-          Vercel also counts page views and measures how fast pages load. Your
-          answers are never part of that.
+          Like most websites, this one can see your IP address when you visit.
+          Vercel handles it in its request logs. Vercel also counts page views
+          and measures how fast pages load. Your answers are never part of that.
         </p>
       </>
     ),
@@ -59,10 +61,11 @@ const SECTIONS: { heading: string; body: React.ReactNode }[] = [
     heading: 'Seeing or deleting it',
     body: (
       <p>
-        You can read what you submitted on your status page. To get a copy of
-        what we have about you, or to have it deleted, email{' '}
-        <a href={`mailto:${EMAIL}`} className="ap-link break-words">
-          {EMAIL}
+        Your status page shows what you submitted in the current application
+        round. It doesn’t show earlier rounds. To get a copy of everything we
+        have about you, or to have it deleted, email{' '}
+        <a href={`mailto:${contactEmail}`} className="ap-link break-words">
+          {contactEmail}
         </a>
         .
       </p>
@@ -71,7 +74,10 @@ const SECTIONS: { heading: string; body: React.ReactNode }[] = [
 ];
 
 export default async function PrivacyPage() {
-  const viewer = await getViewer();
+  const [viewer, contactEmail] = await Promise.all([
+    getViewer(),
+    loadContactEmail(),
+  ]);
   return (
     <>
       <PortalHeader viewer={viewer} />
@@ -80,7 +86,7 @@ export default async function PrivacyPage() {
           <h1 className="ap-display ap-title">
             What we do with your information
           </h1>
-          {SECTIONS.map(({ heading, body }) => (
+          {sectionsFor(contactEmail).map(({ heading, body }) => (
             <section key={heading} className="mt-12">
               <h2 className="ap-display ap-subtitle">{heading}</h2>
               <div className="mt-4 space-y-4">{body}</div>

@@ -4,6 +4,7 @@ import { OTHER_PREFIX } from '@/lib/portal/form/question-types';
 import type { Question } from '@/lib/portal/types';
 
 import {
+  ClearAnswer,
   describedBy,
   FieldError,
   fieldId,
@@ -29,13 +30,20 @@ export function otherText(choice: string): string {
   return choice.slice(OTHER_PREFIX.length);
 }
 
+/** "Other" is chosen and says nothing, so that box is what needs attention. */
+function isBlankOther(choice: string | undefined): boolean {
+  return choice !== undefined && otherText(choice).trim() === '';
+}
+
 function OtherInput({
+  id,
   question,
   value,
   onChange,
   onBlur,
   error,
 }: {
+  id?: string;
   question: Question;
   value: string;
   onChange: (choice: string) => void;
@@ -44,6 +52,7 @@ function OtherInput({
 }) {
   return (
     <input
+      id={id}
       type="text"
       className="ap-input mt-3"
       aria-label={`Other, for “${question.label}”`}
@@ -75,13 +84,16 @@ function gridClass(question: Question): string {
 export function SingleChoiceField(props: FieldProps<string>) {
   const { question, value = '', onChange, onBlur, error } = props;
   const choseOther = isOther(question, value);
+  /** Where focus goes when they are sent here. */
+  const id = fieldId(question.key);
+  const focusOther = choseOther && isBlankOther(value);
   return (
     <GroupField {...props} role="radiogroup">
       <div className={gridClass(question)} data-invalid={Boolean(error)}>
         {question.options.map((option, index) => (
           <label key={option} className="ap-choice">
             <input
-              id={index === 0 ? fieldId(question.key) : undefined}
+              id={index === 0 && !focusOther ? id : undefined}
               type="radio"
               name={question.key}
               checked={value === option}
@@ -104,7 +116,10 @@ export function SingleChoiceField(props: FieldProps<string>) {
           </label>
         ) : null}
       </div>
-      {choseOther ? <OtherInput {...props} value={value} /> : null}
+      {choseOther ? (
+        <OtherInput {...props} id={focusOther ? id : undefined} value={value} />
+      ) : null}
+      <ClearAnswer {...props} />
     </GroupField>
   );
 }
@@ -115,6 +130,12 @@ export function MultiChoiceField(props: FieldProps<string[]>) {
   const other = value.find((choice) => isOther(question, choice));
   const isFull = maxChoices !== null && value.length >= maxChoices;
   const countId = `${fieldId(question.key)}-count`;
+  /** Where focus goes when they are sent here. A disabled box can't take it. */
+  const id = fieldId(question.key);
+  const focusOther = isBlankOther(other);
+  const focusOption = focusOther
+    ? undefined
+    : options.find((option) => !isFull || value.includes(option));
 
   /** Kept in the form's order, however they were ticked. */
   function put(choices: string[]) {
@@ -137,12 +158,12 @@ export function MultiChoiceField(props: FieldProps<string[]>) {
       describedByMore={maxChoices === null ? [] : [countId]}
     >
       <div className={gridClass(question)} data-invalid={Boolean(error)}>
-        {options.map((option, index) => {
+        {options.map((option) => {
           const checked = value.includes(option);
           return (
             <label key={option} className="ap-choice">
               <input
-                id={index === 0 ? fieldId(question.key) : undefined}
+                id={option === focusOption ? id : undefined}
                 type="checkbox"
                 checked={checked}
                 disabled={isFull && !checked}
@@ -171,6 +192,8 @@ export function MultiChoiceField(props: FieldProps<string[]>) {
       {other === undefined ? null : (
         <OtherInput
           {...props}
+          // With only "Other" ticked and no room, no option can take focus.
+          id={focusOption === undefined ? id : undefined}
           value={other}
           onChange={(choice) =>
             put([...value.filter((existing) => existing !== other), choice])

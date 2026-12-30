@@ -7,7 +7,7 @@ import { cycleState } from '@/lib/portal/form/cycle-state';
 import { loadPortal, type Landing } from '@/lib/portal/form/load';
 import type { Cycle, CycleState, Viewer } from '@/lib/portal/types';
 
-import { progressOf } from './_components/answers';
+import { hasUnsubmittedChanges, progressOf } from './_components/answers';
 import { count, pacificDay, pacificMoment, pacificTime } from './_components/format';
 import { ArrowIcon } from './_components/icons';
 import { Link } from './_components/link';
@@ -250,6 +250,11 @@ function NextStep({
     const hasNews =
       application.releasedStage !== null &&
       application.releasedStage !== 'applied';
+    const hasChanges = hasUnsubmittedChanges(
+      cycle.sections,
+      application.answers,
+      application.submittedAnswers,
+    );
     return (
       <div className="mt-6">
         <p>
@@ -262,15 +267,13 @@ function NextStep({
         </ButtonLink>
         {state === 'open' && !hasNews ? (
           <p className="mt-2">
-            {application.hasUnsubmittedChanges ? (
+            {hasChanges ? (
               <span className="mt-4 block">
                 You have changes you haven’t submitted.
               </span>
             ) : null}
             <Link href="/form" className="ap-text-button">
-              {application.hasUnsubmittedChanges
-                ? 'Review your changes'
-                : 'Edit your application'}
+              {hasChanges ? 'Review your changes' : 'Edit your application'}
             </Link>
           </p>
         ) : null}

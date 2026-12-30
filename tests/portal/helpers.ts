@@ -109,21 +109,70 @@ export const SAMPLE_ANSWERS: Answers = {
   'most-creative': words(60),
 };
 
+/** A person's application, the way their browser would write to it. */
+export type RemoteApplication = {
+  id: string;
+  /** Changes these answers in the draft and leaves the others alone. */
+  save: (answers: Answers) => Promise<void>;
+  submit: () => Promise<void>;
+};
+
 /**
- * Submits a whole application without clicking through the form, for tests about
- * what happens next. The page must be signed in as `person`.
+ * The person's application from outside the page under test, like another tab
+ * or device. They must have opened the form, or uploaded a file, before.
  */
-export async function submitApplication(
+export async function remoteApplication(
+  page: Page,
+  person: Person,
+  origin: string = PORTAL.open,
+): Promise<RemoteApplication> {
+  const send = async (path: string, data: object) => {
+    const response = await post(
+      page,
+      `/form/${path}`,
+      { data: { account: person.id, ...data } },
+      origin,
+    );
+    const reply = (await response.json()) as {
+      ok: boolean;
+      application: { id: string; version: number; answers: Answers };
+    };
+    expect(reply.ok, `${path} worked`).toBe(true);
+    return reply;
+  };
+  const latest = async () => (await send('latest', {})).application;
+  const write = async (path: string, changes: Answers) => {
+    const { id, version, answers } = await latest();
+    await send(path, {
+      application: id,
+      version,
+      answers: { ...answers, ...changes },
+    });
+  };
+
+  return {
+    id: (await latest()).id,
+    save: (answers) => write('save', answers),
+    submit: () => write('submit', {}),
+  };
+}
+
+/**
+ * Fills in a whole application without clicking through the form or submitting
+ * it. The page must be signed in as `person`.
+ */
+export async function fillApplication(
   page: Page,
   person: Person,
   answers: Answers = {},
   origin: string = PORTAL.open,
-): Promise<{ applicationId: string }> {
+): Promise<RemoteApplication> {
   const upload = await post(
     page,
     '/api/portal/files',
     {
       multipart: {
+        account: person.id,
         cycleId: applicationCycleDoc._id,
         questionKey: 'resume',
         file: samplePdf(),
@@ -134,37 +183,29 @@ export async function submitApplication(
   expect(upload.status(), 'resume uploaded').toBe(201);
   const { file } = (await upload.json()) as { file: { id: string } };
 
-  type Reply = {
-    ok: boolean;
-    reason?: string;
-    application: { id: string; version: number };
-  };
-  const send = async (version: number): Promise<Reply> => {
-    const response = await post(
-      page,
-      '/form/submit',
-      {
-        data: {
-          account: person.id,
-          version,
-          answers: {
-            ...SAMPLE_ANSWERS,
-            name: person.name,
-            resume: file.id,
-            ...answers,
-          },
-        },
-      },
-      origin,
-    );
-    return (await response.json()) as Reply;
-  };
+  const application = await remoteApplication(page, person, origin);
+  await application.save({
+    ...SAMPLE_ANSWERS,
+    name: person.name,
+    resume: file.id,
+    ...answers,
+  });
+  return application;
+}
 
-  // A wrong version is refused with the right one.
-  let reply = await send(999_999);
-  if (reply.reason === 'conflict') reply = await send(reply.application.version);
-  expect(reply.ok, 'application submitted').toBe(true);
-  return { applicationId: reply.application.id };
+/**
+ * Submits a whole application without clicking through the form, for tests about
+ * what happens next. The page must be signed in as `person`.
+ */
+export async function submitApplication(
+  page: Page,
+  person: Person,
+  answers: Answers = {},
+  origin: string = PORTAL.open,
+): Promise<{ applicationId: string }> {
+  const application = await fillApplication(page, person, answers, origin);
+  await application.submit();
+  return { applicationId: application.id };
 }
 
 /** Moves an application, which the applicant can't see until it is released. */
@@ -197,6 +238,8 @@ export async function releaseStage(
 
 /** No accessibility problems that a machine can find, at the level we hold to. */
 export async function expectAccessible(page: Page): Promise<void> {
+  // After following a link, the title arrives a moment after the page does.
+  await expect(page).toHaveTitle(/\S/);
   // Text that is fading in has less contrast than it will have.
   await page.waitForFunction(() =>
     document

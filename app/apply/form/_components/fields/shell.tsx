@@ -73,6 +73,33 @@ export function FieldError({
   );
 }
 
+/**
+ * A radio button can't be unticked, so an optional question needs another way
+ * back to no answer. Focus goes to the first choice, as this button is gone.
+ */
+export function ClearAnswer({
+  question,
+  value,
+  onChange,
+}: Pick<FieldProps, 'question' | 'value' | 'onChange'>) {
+  if (question.required || !value) return null;
+  return (
+    <button
+      type="button"
+      className="ap-text-button mt-2"
+      onClick={() => {
+        onChange('');
+        requestAnimationFrame(() =>
+          document.getElementById(fieldId(question.key))?.focus(),
+        );
+      }}
+    >
+      Clear answer
+      <span className="sr-only">, for “{question.label}”</span>
+    </button>
+  );
+}
+
 /** A question answered with one control. */
 export function SingleField({
   children,

@@ -1,22 +1,30 @@
 'use client';
 
 import { CheckIcon } from '../../_components/icons';
-import type { DraftState } from '../_lib/draft-store';
+import { hasUnsavedAnswers, type DraftState } from '../_lib/draft-store';
 
 type Label = { text: string; tone: 'calm' | 'done' | 'bad' };
 
 function labelFor(state: DraftState): Label {
-  if (state.block || state.clashes) return { text: 'Not saved', tone: 'bad' };
+  const isDirty = hasUnsavedAnswers(state);
+  // Saving can stop, such as at the deadline, with everything already saved.
+  if (state.clashes || (isDirty && (state.block || state.formChanged))) {
+    return { text: 'Not saved', tone: 'bad' };
+  }
   if (Object.keys(state.serverErrors).length > 0) {
     return { text: 'Not all saved', tone: 'bad' };
   }
   if (state.saving === 'retrying') {
-    return { text: 'Not saved, trying again', tone: 'bad' };
+    return isDirty
+      ? { text: 'Not saved, trying again', tone: 'bad' }
+      : { text: 'Can’t connect, trying again', tone: 'bad' };
   }
   if (Object.values(state.uploads).some(({ progress }) => progress !== null)) {
     return { text: 'Uploading', tone: 'calm' };
   }
   switch (state.saving) {
+    case 'checking':
+      return { text: 'Checking', tone: 'calm' };
     case 'waiting':
     case 'sending':
       return { text: 'Saving', tone: 'calm' };

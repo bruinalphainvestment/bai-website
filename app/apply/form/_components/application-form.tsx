@@ -14,9 +14,10 @@ import {
 import { validateAnswers } from '@/lib/portal/form/validate';
 import type { FormSection } from '@/lib/portal/types';
 
+import { hasUnsubmittedChanges } from '../../_components/answers';
 import { pacificDay, pacificMoment, pacificTime } from '../../_components/format';
-import { DraftStore, hasUnsubmittedChanges } from '../_lib/draft-store';
-import type { FormCycle, MyApplication } from '../_lib/protocol';
+import type { DraftSource, DraftState } from '../_lib/draft-store';
+import { draftStoreFor } from '../_lib/draft-stores';
 import { ClashDialog } from './clash-dialog';
 import { DoneStep } from './done-step';
 import { fieldId } from './fields/shell';
@@ -39,30 +40,22 @@ function stepParam(step: Step): string {
 }
 
 export function ApplicationForm({
-  cycle,
-  application,
-  account,
-  formId,
+  source,
   contactEmail,
-  serverNow,
 }: {
-  cycle: FormCycle;
-  application: MyApplication;
-  account: string;
-  formId: string;
+  /** Can be older than what the store knows: see `draft-stores.ts`. */
+  source: DraftSource;
   contactEmail: string;
-  serverNow: string;
 }) {
+  const [store] = useState(() => draftStoreFor(source));
+  const { cycle } = store;
   const { sections } = cycle;
-  const [store] = useState(
-    () => new DraftStore(cycle, account, formId, application),
-  );
   const state = useSyncExternalStore(
     store.subscribe,
     store.getState,
     store.getState,
   );
-  useEffect(() => store.start(serverNow), [store, serverNow]);
+  useEffect(() => store.start(), [store]);
 
   const problems = useMemo(
     () => validateAnswers(sections, state.answers, 'submit').errors,
@@ -70,7 +63,7 @@ export function ApplicationForm({
   );
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const { step, go } = useStep(sections, () =>
-    startingStep(sections, application, problems),
+    startingStep(sections, state, problems),
   );
   const section = typeof step === 'number' ? sections[step] : undefined;
   const { submission } = state;
@@ -94,7 +87,11 @@ export function ApplicationForm({
     return outcome;
   }
 
-  const hasChanges = hasUnsubmittedChanges(state);
+  const hasChanges = hasUnsubmittedChanges(
+    sections,
+    state.answers,
+    submission && submission.answers,
+  );
   const nav = {
     links: stepLinks(
       sections,
@@ -141,7 +138,7 @@ export function ApplicationForm({
             </div>
           ) : null}
 
-          {submission && section ? (
+          {submission && (section || (shown === 'done' && hasChanges)) ? (
             <SubmittedNotice
               submittedAt={submission.submittedAt}
               hasChanges={hasChanges}
@@ -184,6 +181,7 @@ export function ApplicationForm({
                 closesAt={cycle.closesAt}
                 state={state}
                 problems={problems}
+                hasChanges={hasChanges}
                 onGo={goTo}
                 onSubmit={handleSubmit}
                 onDiscard={store.discardChanges}
@@ -214,10 +212,10 @@ export function ApplicationForm({
 /** Back to where they left off: the first section that isn't finished. */
 function startingStep(
   sections: FormSection[],
-  application: MyApplication,
+  { submission }: DraftState,
   problems: Record<string, string>,
 ): Step {
-  if (application.submittedAt) return 'review';
+  if (submission) return 'review';
   const unfinished = sections.findIndex((section) =>
     section.questions.some(({ key }) => problems[key]),
   );

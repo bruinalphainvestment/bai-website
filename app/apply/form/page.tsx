@@ -31,12 +31,14 @@ export default async function FormPage() {
   const { id, title, closesAt, intro, sections, confirmation } = cycle;
   return (
     <ApplicationForm
-      cycle={{ id, title, closesAt, intro, sections, confirmation }}
-      application={application}
-      account={viewer.userId}
-      formId={formIdOf(sections)}
+      source={{
+        cycle: { id, title, closesAt, intro, sections, confirmation },
+        account: viewer.userId,
+        formId: formIdOf(sections),
+        application,
+        loadedAt: now.toISOString(),
+      }}
       contactEmail={landing.contactEmail}
-      serverNow={now.toISOString()}
     />
   );
 }

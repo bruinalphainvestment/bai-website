@@ -43,8 +43,8 @@ function contentFor(
     case 'signedOut':
       return (
         <SignInAgain store={store}>
-          You’ve been signed out. What you typed is still here. Sign in again
-          and we’ll save it.
+          You’ve been signed out. Your answers are still here. Sign in again
+          and we’ll save them.
         </SignInAgain>
       );
     case 'account':
@@ -61,7 +61,7 @@ function contentFor(
           <p className="mt-1">
             {state.submission
               ? `The officers have the version you submitted ${pacificMoment(state.submission.submittedAt)}. Changes after that weren’t submitted.`
-              : 'This application wasn’t submitted in time. What you typed is still on this page if you want to copy it.'}
+              : 'This application wasn’t submitted in time. Your answers are still on this page if you want to copy them.'}
           </p>
           <p className="mt-2 flex flex-wrap gap-x-6">
             <Link href="/status" className="ap-text-button">
@@ -136,14 +136,14 @@ function FormChanged({ store }: { store: DraftStore }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
       <p className="max-w-[52ch] flex-1 basis-64">
-        The club changed this form after you opened it. Reload to see the
-        current questions. Your answers will still be here.
+        The club changed this form after you opened it, so we’ve stopped saving
+        here. Reload to see the current questions. Your answers will still be
+        here.
       </p>
       <button
         type="button"
         className="ap-button"
-        onClick={async () => {
-          await store.flush();
+        onClick={() => {
           store.leave();
           window.location.reload();
         }}

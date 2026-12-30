@@ -13,7 +13,7 @@ import type {
 } from '@/lib/portal/types';
 
 import { AnswerList } from '../_components/answer-list';
-import { progressOf } from '../_components/answers';
+import { hasUnsubmittedChanges, progressOf } from '../_components/answers';
 import { count, pacificMoment } from '../_components/format';
 import { ArrowIcon, ChevronIcon } from '../_components/icons';
 import { Link } from '../_components/link';
@@ -55,7 +55,12 @@ export default async function StatusPage() {
     <>
       <StageMessage stage={stage} cycle={cycle} />
       <div className="ap-shell">
-        {application.hasUnsubmittedChanges && canEdit ? (
+        {canEdit &&
+        hasUnsubmittedChanges(
+          cycle.sections,
+          application.answers,
+          application.submittedAnswers,
+        ) ? (
           <div className="ap-notice mt-14 max-w-[44rem]">
             <p className="font-semibold">
               You have changes you haven’t resubmitted.
@@ -76,7 +81,7 @@ export default async function StatusPage() {
             </p>
           ) : null}
           <Answered
-            summary="What you submitted"
+            summary="Your submission"
             sections={application.submittedForm ?? cycle.sections}
             answers={application.submittedAnswers}
             files={application.files}
@@ -237,7 +242,7 @@ function NotSubmitted({
       {cycle && application && hasStarted && state === 'closed' ? (
         <div className="mt-10 max-w-[44rem]">
           <Answered
-            summary="What you had written"
+            summary="Your unsubmitted answers"
             sections={cycle.sections}
             answers={application.answers}
             files={application.files}

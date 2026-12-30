@@ -71,6 +71,7 @@ export function PortalHeader({
           name={viewer.name}
           email={viewer.email}
           image={viewer.image}
+          officerId={viewer.officer ? viewer.userId : null}
           links={links}
         />
       </div>

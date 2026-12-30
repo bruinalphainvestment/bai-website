@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { signOut } from '@/lib/portal/auth-client';
-
 import { Link } from './link';
+import { saveReviewsOnSignOut } from './officer-drafts';
+import { signOut } from './sign-out';
 
 type MenuLink = { href: string; label: string; isActive: boolean };
 
@@ -12,21 +12,29 @@ export function AccountMenu({
   name,
   email,
   image,
+  officerId,
   links,
 }: {
   name: string;
   email: string;
   image: string | null;
+  /** The user id of an officer, whose reviews are saved first. */
+  officerId: string | null;
   /** Shown here only on small screens, where the bar has no room for them. */
   links: MenuLink[];
 }) {
   const [open, setOpen] = useState(false);
-  const [signOutState, setSignOutState] = useState<'idle' | 'busy' | 'failed'>(
-    'idle',
-  );
+  const [signOutState, setSignOutState] = useState<
+    'idle' | 'busy' | 'unsaved' | 'failed'
+  >('idle');
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+
+  useEffect(
+    () => (officerId ? saveReviewsOnSignOut(officerId) : undefined),
+    [officerId],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -47,12 +55,10 @@ export function AccountMenu({
   }, [open]);
 
   async function handleSignOut() {
+    if (signOutState === 'busy') return;
+    const force = signOutState === 'unsaved';
     setSignOutState('busy');
-    try {
-      await signOut();
-    } catch {
-      setSignOutState('failed');
-    }
+    setSignOutState(await signOut({ force }));
   }
 
   return (
@@ -71,7 +77,11 @@ export function AccountMenu({
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={`Account menu for ${name}`}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setOpen((value) => !value);
+          // It may all be saved by now, so ask again.
+          if (signOutState === 'unsaved') setSignOutState('idle');
+        }}
       >
         <Avatar name={name} image={image} />
       </button>
@@ -98,18 +108,43 @@ export function AccountMenu({
           ))}
         </ul>
         <div className="py-2">
+          <div role="alert">
+            {signOutState === 'failed' ? (
+              <p className="ap-error-text px-5 pt-1 pb-2 text-sm">
+                Sign out didn’t work. Check your connection and try again.
+              </p>
+            ) : signOutState === 'unsaved' ? (
+              <p className="px-5 pt-1 pb-2 text-sm">
+                Some of your changes aren’t saved. If you sign out now, you’ll
+                lose them.
+              </p>
+            ) : null}
+          </div>
           <button
             type="button"
             className="ap-menu-item"
-            disabled={signOutState === 'busy'}
+            // Not `disabled`, which would drop the focus just before a warning.
+            aria-disabled={signOutState === 'busy'}
             onClick={handleSignOut}
           >
-            {signOutState === 'busy' ? 'Signing out' : 'Sign out'}
+            {signOutState === 'busy'
+              ? 'Signing out'
+              : signOutState === 'unsaved'
+                ? 'Sign out anyway'
+                : 'Sign out'}
           </button>
-          {signOutState === 'failed' ? (
-            <p role="alert" className="ap-error-text px-5 pb-2 text-sm">
-              Sign out didn’t work. Check your connection and try again.
-            </p>
+          {signOutState === 'unsaved' ? (
+            <button
+              type="button"
+              className="ap-menu-item"
+              onClick={() => {
+                setSignOutState('idle');
+                setOpen(false);
+                buttonRef.current?.focus();
+              }}
+            >
+              Stay signed in
+            </button>
           ) : null}
         </div>
       </div>

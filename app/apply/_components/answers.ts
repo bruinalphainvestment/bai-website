@@ -29,6 +29,26 @@ export function sameAnswers(a: Answers, b: Answers): boolean {
   );
 }
 
+/** The answers as submitting them would store them: trimmed, with links spelled out. */
+export function asSubmitted(sections: FormSection[], answers: Answers): Answers {
+  return validateAnswers(sections, answers, 'submit').answers;
+}
+
+/**
+ * Whether what officers have is behind the draft, in a way that submitting
+ * again would change. Every page uses this one, so they always agree.
+ */
+export function hasUnsubmittedChanges(
+  sections: FormSection[],
+  answers: Answers,
+  submitted: Answers | null,
+): boolean {
+  return (
+    submitted !== null &&
+    !sameAnswers(asSubmitted(sections, answers), asSubmitted(sections, submitted))
+  );
+}
+
 export type Progress = {
   questions: number;
   answered: number;
