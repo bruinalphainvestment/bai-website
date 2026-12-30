@@ -21,7 +21,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     // Playwright owns tests/.
-    include: ['lib/**/*.test.ts'],
+    include: ['lib/**/*.test.ts', 'app/**/*.test.ts'],
     // `sanity` imports a .css file, which Node cannot load by itself.
     server: { deps: { inline: ['sanity'] } },
   },
