@@ -16,7 +16,7 @@ import {
   type Sort,
 } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
-import { shownRound } from '../_lib/queue';
+import { roundFor, shownRound } from '../_lib/queue';
 import { SelectAll } from './select-all';
 import type { Selection } from './use-selection';
 
@@ -109,7 +109,11 @@ export function ApplicantTable({
                   href={`/review/${item.id}${search}`}
                   prefetch={false}
                   onNavigate={() =>
-                    freezeOrder({ search, ids: items.map(({ id }) => id) })
+                    freezeOrder({
+                      search,
+                      ids: items.map(({ id }) => id),
+                      round: roundFor(item.stage),
+                    })
                   }
                   className="rv-row-link font-semibold wrap-anywhere"
                 >

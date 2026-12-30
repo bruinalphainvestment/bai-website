@@ -26,10 +26,14 @@ export function isUnscored(item: Pick<ListItem, 'stage' | 'rounds'>): boolean {
   return round !== null && item.rounds[round].myScore === null;
 }
 
-/** The round whose scores the list shows: after a decision, the last with any. */
-export function shownRound(
-  item: Pick<ListItem, 'stage' | 'rounds'>,
-): ReviewRound {
+/**
+ * The round whose scores the list shows, and an applicant's page opens on: after
+ * a decision, the last with any.
+ */
+export function shownRound(item: {
+  stage: Stage;
+  rounds: Record<ReviewRound, { scores: number }>;
+}): ReviewRound {
   return (
     roundFor(item.stage) ??
     REVIEW_ROUNDS.findLast((round) => item.rounds[round].scores > 0) ??

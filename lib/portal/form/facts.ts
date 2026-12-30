@@ -9,6 +9,21 @@ const TYPES: QuestionType[] = [
   'multiChoice',
 ];
 
+/**
+ * The form as applicants are asked it. What officers see beside a name is not
+ * part of a question, so compare forms by this.
+ */
+export function withoutMarks(sections: FormSection[]): FormSection[] {
+  return sections.map((section) => ({
+    ...section,
+    questions: section.questions.map((question) => {
+      const asked = { ...question };
+      delete asked.showInList;
+      return asked;
+    }),
+  }));
+}
+
 /** "Junior" says what it is about. "Yes", "4", "None" and "N/A" need their question. */
 function speaksForItself(type: QuestionType, value: string): boolean {
   return (

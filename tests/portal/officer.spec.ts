@@ -997,7 +997,7 @@ test('leads from one unscored applicant to the next, and back to the list', asyn
     await showReview(page);
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   };
-  await progress('0 of 3 scored');
+  await progress('3 left to score');
 
   // Notes and a score that are still on their way when the officer goes on.
   let letThrough = () => {};
@@ -1011,7 +1011,7 @@ test('leads from one unscored applicant to the next, and back to the list', asyn
   await notes(page).fill('Typed before going on');
   await notes(page).blur();
   await page.keyboard.press('4');
-  await progress('1 of 3 scored');
+  await progress('2 left to score');
   await page.keyboard.press('n');
   await expect(heading(page)).toHaveText(gamma.name);
   await expect(heading(page)).toBeFocused();
@@ -1019,7 +1019,7 @@ test('leads from one unscored applicant to the next, and back to the list', asyn
   // Past the end of the list it starts over, without what was just scored.
   await next.click();
   await expect(heading(page)).toHaveText(alpha.name);
-  await progress('1 of 3 scored');
+  await progress('2 left to score');
   letThrough();
   await expect
     .poll(() =>
@@ -1033,18 +1033,210 @@ test('leads from one unscored applicant to the next, and back to the list', asyn
 
   // The last one: the same button now leads to the list as it was.
   await expect(next).toHaveCount(0);
-  await progress('2 of 3 scored');
+  await progress('1 left to score');
   await notes(page).fill('n');
   await expect(heading(page)).toHaveText(gamma.name);
   await notes(page).blur();
   await page.keyboard.press('5');
-  await progress('3 of 3 scored');
+  await expect(page.getByText('left to score')).toHaveCount(0);
   await expect(saved(page)).toBeVisible();
   await page.getByRole('link', { name: 'Back to applicants' }).click();
   await expect(page).toHaveURL(new RegExp(`/review\\?sort=name#q=Oak`));
   await expect(page.locator('tbody').getByRole('link')).toHaveCount(4);
 
   await Promise.all(people.map(({ context }) => context.close()));
+  await page.close();
+});
+
+test('stays in the round of the filter when applicants are moved meanwhile', async ({
+  browser,
+}) => {
+  const name = unique('Pip ');
+  const alpha = await apply(browser, `${name} Alpha`);
+  const beta = await apply(browser, `${name} Beta`);
+  const delta = await apply(browser, `${name} Delta`);
+  const gamma = await apply(browser, `${name} Gamma`);
+  const page = await open(
+    lee,
+    `/review?stage=applied&sort=name#q=${encodeURIComponent(name)}`,
+  );
+  const left = async (count: number) => {
+    await showReview(page);
+    await expect(
+      page.getByText(`${count} left to score`, { exact: true }),
+    ).toBeVisible();
+  };
+  await page
+    .getByRole('link', { name: /^(Start|Continue) reviewing$/ })
+    .click();
+  await expect(heading(page)).toHaveText(alpha.name);
+  await left(4);
+
+  // Beta isn't in this round any more, so nobody is led there.
+  await moveTo(dana, beta, 'coffeeChat');
+  await page.keyboard.press('4');
+  await left(2);
+  await page.keyboard.press('n');
+  await expect(heading(page)).toHaveText(delta.name);
+  await left(2);
+
+  // Gamma is moved after this page was read, and still gets no other round's score.
+  await moveTo(dana, gamma, 'coffeeChat');
+  await page.keyboard.press('n');
+  await expect(heading(page)).toHaveText(gamma.name);
+  await left(1);
+  await expect(stage(page)).toHaveValue('coffeeChat');
+  await expect(
+    page.getByRole('group', { name: 'Application score' }),
+  ).toBeVisible();
+  await page.keyboard.press('3');
+  await expect(saved(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Coffee chat' }).click();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+
+  await page.keyboard.press('n');
+  await expect(heading(page)).toHaveText(delta.name);
+  await page.keyboard.press('2');
+  await showReview(page);
+  await expect(saved(page)).toBeVisible();
+  await expect(page.getByText('left to score')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Next unscored' })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press('n');
+  await expect(page).toHaveURL(/\/review\?stage=applied&sort=name#q=Pip/);
+
+  await Promise.all(
+    [alpha, beta, gamma, delta].map(({ context }) => context.close()),
+  );
+  await page.close();
+});
+
+test('does not queue an applicant again whom the officer scored and moved', async ({
+  browser,
+}) => {
+  const name = unique('Rue ');
+  const alpha = await apply(browser, `${name} Alpha`);
+  const beta = await apply(browser, `${name} Beta`);
+  const gamma = await apply(browser, `${name} Gamma`);
+  await moveTo(lee, gamma, 'coffeeChat');
+  const page = await open(
+    dana,
+    `/review?sort=name#q=${encodeURIComponent(name)}`,
+  );
+  const left = async (count: number) => {
+    await showReview(page);
+    await expect(
+      page.getByText(`${count} left to score`, { exact: true }),
+    ).toBeVisible();
+  };
+  await page.getByRole('link', { name: alpha.name }).click();
+  await expect(heading(page)).toHaveText(alpha.name);
+  await left(2);
+  await page.keyboard.press('5');
+  await expect(saved(page)).toBeVisible();
+  await stage(page).selectOption('coffeeChat');
+  await expect(page.getByText('Not visible to the applicant')).toBeVisible();
+  await left(1);
+  await page.reload();
+  await left(1);
+
+  await page.keyboard.press('n');
+  await expect(heading(page)).toHaveText(beta.name);
+  await left(1);
+  await page.keyboard.press('4');
+  await expect(saved(page)).toBeVisible();
+  await expect(page.getByText('left to score')).toHaveCount(0);
+
+  // That was the last application, so the coffee chats are next.
+  await page.keyboard.press('n');
+  await expect(heading(page)).toHaveText(gamma.name);
+  await left(2);
+  await expect(
+    page.getByRole('group', { name: 'Coffee chat score' }),
+  ).toBeVisible();
+  await page.keyboard.press('n');
+  await expect(heading(page)).toHaveText(alpha.name);
+
+  await Promise.all([alpha, beta, gamma].map(({ context }) => context.close()));
+  await page.close();
+});
+
+test('opens a decided applicant on the last scored round, where keys give no score', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Una '));
+  await moveTo(lee, applicant, 'coffeeChat');
+  await inPage(lee.context, async (page) => {
+    await page.goto(`/review/${applicant.applicationId}`);
+    await showReview(page);
+    await score(page, 2).check({ force: true });
+    await expect(saved(page)).toBeVisible();
+  });
+  await moveTo(lee, applicant, 'rejected');
+  const path = `/review/${applicant.applicationId}`;
+  const html = (await htmlOf(dana, path)).replaceAll('\\"', '"');
+  for (const hidden of ['"average":', '"score":2']) {
+    expect(html.includes(hidden), hidden).toBe(false);
+  }
+
+  const page = await openReview(dana, applicant);
+  let saves = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/my-review')) saves += 1;
+  });
+  const round = (name: string) => page.getByRole('button', { name });
+  await expect(round('Coffee chat')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('4');
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  expect(saves).toBe(0);
+
+  // A click counts, and so do the keys while the scores have the focus.
+  await score(page, 3).check({ force: true });
+  await expect(saved(page)).toBeVisible();
+  await page.keyboard.press('4');
+  await expect(score(page, 4)).toBeChecked();
+  await expect(saved(page)).toBeVisible();
+
+  await page.reload();
+  await showReview(page);
+  await page.keyboard.press('1');
+  await expect(score(page, 4)).toBeChecked();
+  await round('Interview').click();
+  await page.keyboard.press('5');
+  await expect(score(page, 5)).toBeChecked();
+  await expect(saved(page)).toBeVisible();
+
+  await applicant.context.close();
+  await page.close();
+});
+
+test('changes no stage that another officer changed since', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Vic '));
+  const page = await openReview(dana, applicant);
+  await moveTo(lee, applicant, 'finalRound');
+  await expect(stage(page)).toHaveValue('applied');
+  await stage(page).selectOption('rejected');
+  await expect(
+    page.getByText(
+      'Another officer moved this applicant to Interview. Review the change, then select a stage again.',
+    ),
+  ).toBeVisible();
+  await expect(stage(page)).toHaveValue('finalRound');
+
+  await stage(page).selectOption('rejected');
+  await expect(page.getByText('Another officer moved')).toHaveCount(0);
+  await page.getByText('Activity', { exact: true }).click();
+  await expect(
+    page.getByText(
+      `Stage changed from Interview to Not selected by ${dana.email}`,
+    ),
+  ).toBeVisible();
+  await expect(stage(page)).toHaveValue('rejected');
+
+  await applicant.context.close();
   await page.close();
 });
 
@@ -1370,9 +1562,46 @@ test('moves several applicants at once, which no applicant can see', async ({
   await page.getByRole('checkbox', { name: `Select ${beta.name}` }).check();
   await expect(bar.getByText('1 selected')).toBeVisible();
 
-  // Another search starts with nobody selected.
-  await search.fill(`${name} Alpha`);
+  // A search, a stage and "Not scored by you" can hide them, and they stay.
+  await search.fill(alpha.name);
+  await expect(bar.getByText('1 selected, 1 not shown')).toBeVisible();
+  await expect(all).not.toBeChecked();
+  await all.check();
+  await expect(bar.getByText('2 selected, 1 not shown')).toBeVisible();
+  await search.fill(name);
+  await expect(page.locator('tbody').getByRole('link')).toHaveCount(3);
+  await expect(bar.getByText('2 selected', { exact: true })).toBeVisible();
+  await page.getByLabel('Not scored by you').check();
+  await expect(bar.getByText('2 selected', { exact: true })).toBeVisible();
+  if (await stage(page).isVisible()) {
+    await stage(page).selectOption('accepted');
+  } else {
+    await page
+      .getByRole('navigation', { name: 'Stage' })
+      .getByRole('link', { name: 'Accepted 0' })
+      .click();
+  }
+  await expect(page.getByText('No applicants match.')).toBeVisible();
+  await expect(bar.getByText('2 selected, 2 not shown')).toBeVisible();
+  await bar.getByRole('combobox', { name: 'Move to' }).selectOption('rejected');
+  await bar.getByRole('button', { name: 'Move', exact: true }).click();
+  const hidden = page.getByRole('dialog', { name: 'Move 2 applicants' });
+  await expect(hidden.getByRole('listitem')).toHaveText([
+    `${alpha.name}, Applied`,
+    `${beta.name}, Applied`,
+  ]);
+  await hidden.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Show all applicants' }).click();
+  await search.fill(name);
+  await expect(page.locator('tbody').getByRole('link')).toHaveCount(3);
+  // The box takes out only the applicants shown.
+  await search.fill(alpha.name);
+  await all.uncheck();
+  await expect(bar.getByText('1 selected, 1 not shown')).toBeVisible();
+  await bar.getByRole('button', { name: 'Clear selection' }).click();
   await expect(bar).toHaveCount(0);
+  await expect(heading(page)).toBeFocused();
   await search.fill(name);
   await expect(page.locator('tbody').getByRole('link')).toHaveCount(3);
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
@@ -1472,7 +1701,7 @@ test('never undoes what another officer did to a selected applicant', async ({
   await expect(row(beta)).toContainText('Accepted');
   await expect(row(gamma)).toContainText('Not selected');
 
-  // One who leaves the filtered list is no longer selected either.
+  // One whom a filter hides is dropped just the same.
   await page.goto(`/review?stage=coffeeChat${search}`);
   await box(alpha).check();
   await moveTo(lee, alpha, 'waitlisted');
@@ -1484,6 +1713,7 @@ test('never undoes what another officer did to a selected applicant', async ({
   await expect(bar.getByRole('button', { name: 'Move' })).toHaveCount(0);
   await bar.getByRole('button', { name: 'Dismiss' }).click();
   await expect(bar).toHaveCount(0);
+  await expect(heading(page)).toBeFocused();
 
   await Promise.all([alpha, beta, gamma].map(({ context }) => context.close()));
   await page.close();

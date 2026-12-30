@@ -8,11 +8,10 @@ import {
 } from '@/lib/portal/types';
 
 import {
-  countScored,
-  findUnscored,
-  idsByRound,
   isScoredHere,
   nextAfter,
+  readQueue,
+  unscoredByRound,
 } from './progress';
 
 function item(id: string, stage: Stage, scoredIn: ReviewRound[] = []) {
@@ -28,31 +27,121 @@ function item(id: string, stage: Stage, scoredIn: ReviewRound[] = []) {
   };
 }
 
-const roundIds = idsByRound([
-  item('a', 'applied'),
-  item('b', 'applied', ['application']),
-  // Scored in the round before, which says nothing about this one.
-  item('c', 'coffeeChat', ['application']),
-  item('d', 'accepted'),
-]);
-
-describe('idsByRound', () => {
+describe('unscoredByRound', () => {
   it('puts ids in the round of their stage, and leaves out decisions', () => {
-    expect(roundIds).toEqual({
-      application: { scored: ['b'], unscored: ['a'] },
-      coffeeChat: { scored: [], unscored: ['c'] },
-      finalRound: { scored: [], unscored: [] },
-    });
+    expect(
+      unscoredByRound([
+        item('a', 'applied'),
+        item('b', 'applied', ['application']),
+        // Scored in the round before, which says nothing about this one.
+        item('c', 'coffeeChat', ['application']),
+        item('d', 'accepted'),
+      ]),
+    ).toEqual({ application: ['a'], coffeeChat: ['c'], finalRound: [] });
   });
 });
 
-describe('findUnscored', () => {
-  it('leaves out what this tab scored in that same round', () => {
-    expect(findUnscored(roundIds, () => false)).toEqual(['a', 'c']);
-    expect(findUnscored(roundIds, (id) => id === 'a')).toEqual(['c']);
+describe('readQueue', () => {
+  const ids = ['ann', 'bob', 'cal', 'dee', 'eve'];
+  const stages: Record<string, Stage> = {
+    ann: 'applied',
+    bob: 'coffeeChat',
+    cal: 'applied',
+    dee: 'finalRound',
+    eve: 'coffeeChat',
+  };
+  /** The queue on someone's page, with these scores in this tab. */
+  const read = (
+    id: string,
+    round: ReviewRound | null,
+    {
+      moved = {},
+      scored = [],
+      isOneRound = false,
+    }: {
+      moved?: Record<string, Stage>;
+      scored?: string[];
+      isOneRound?: boolean;
+    } = {},
+  ) =>
+    readQueue(
+      { id, ids, round, isOneRound },
+      unscoredByRound(
+        ids.map((one) => item(one, moved[one] ?? stages[one] ?? 'applied')),
+      ),
+      (one, inRound) => scored.includes(`${one} ${inRound}`),
+    );
+
+  it('stays in the round, past applicants in another one', () => {
+    expect(read('ann', 'application')).toEqual({
+      next: { id: 'cal', round: 'application' },
+      left: 2,
+    });
+    // From the end of the list it goes on at the start.
+    expect(read('cal', 'application').next?.id).toBe('ann');
+  });
+
+  it('leaves out whoever was moved, and does not queue them again', () => {
+    // Someone else moved Cal.
     expect(
-      findUnscored(roundIds, (_, round) => round === 'finalRound'),
-    ).toEqual(['a', 'c']);
+      read('ann', 'application', {
+        moved: { cal: 'coffeeChat' },
+        isOneRound: true,
+      }),
+    ).toEqual({ next: null, left: 1 });
+    // The officer scored Ann and then moved her.
+    expect(
+      read('ann', 'application', {
+        moved: { ann: 'coffeeChat' },
+        scored: ['ann application'],
+      }),
+    ).toEqual({ next: { id: 'cal', round: 'application' }, left: 1 });
+  });
+
+  it('counts a score in this tab only for its own round', () => {
+    expect(read('ann', 'application', { scored: ['cal coffeeChat'] })).toEqual({
+      next: { id: 'cal', round: 'application' },
+      left: 2,
+    });
+  });
+
+  it('goes on to the next round with someone left, and then to the first', () => {
+    const scored = ['ann application', 'cal application'];
+    expect(read('cal', 'application', { scored })).toEqual({
+      next: { id: 'eve', round: 'coffeeChat' },
+      left: 0,
+    });
+    scored.push('bob coffeeChat', 'eve coffeeChat');
+    expect(read('cal', 'application', { scored }).next).toEqual({
+      id: 'dee',
+      round: 'finalRound',
+    });
+    expect(
+      read('dee', 'finalRound', { scored: ['dee finalRound'] }).next,
+    ).toEqual({ id: 'ann', round: 'application' });
+    scored.push('dee finalRound');
+    expect(read('dee', 'finalRound', { scored })).toEqual({
+      next: null,
+      left: 0,
+    });
+  });
+
+  it('ends with the round when the list has one stage', () => {
+    expect(
+      read('cal', 'application', {
+        scored: ['ann application', 'cal application'],
+        isOneRound: true,
+      }),
+    ).toEqual({ next: null, left: 0 });
+  });
+
+  it('starts with the first round from an applicant with a decision', () => {
+    const moved = { ann: 'rejected' } as const;
+    expect(read('ann', null, { moved })).toEqual({
+      next: { id: 'cal', round: 'application' },
+      left: 0,
+    });
+    expect(read('ann', null, { moved, isOneRound: true }).next).toBeNull();
   });
 });
 
@@ -101,18 +190,5 @@ describe('nextAfter', () => {
     expect(nextAfter(order, ['b'], 'b')).toBeNull();
     expect(nextAfter(order, ['z'], 'b')).toBeNull();
     expect(nextAfter([], ['a'], 'b')).toBeNull();
-  });
-});
-
-describe('countScored', () => {
-  it('counts the listed applicants who have a round to score', () => {
-    const count = (order: string[], unscored: string[]) =>
-      countScored(order, roundIds, unscored);
-    expect(count(['a', 'b', 'c', 'd'], ['a', 'c'])).toEqual({
-      scored: 1,
-      total: 3,
-    });
-    expect(count(['a', 'b'], ['c'])).toEqual({ scored: 2, total: 2 });
-    expect(count([], [])).toEqual({ scored: 0, total: 0 });
   });
 });

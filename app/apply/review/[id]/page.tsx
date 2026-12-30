@@ -24,7 +24,7 @@ import { fileUrl, isPdf } from './_components/file-link';
 import { History } from './_components/history';
 import { StageControl } from './_components/stage-control';
 import { Workspace } from './_components/workspace';
-import { idsByRound } from './_lib/progress';
+import { unscoredByRound } from './_lib/progress';
 import { arrangeAnswers } from './_lib/reading';
 
 // No name in the title: titles end up in browser history and analytics.
@@ -83,6 +83,9 @@ export default async function ApplicantPage({
     id,
     order: orderAround(items, filters, id),
     filters: filtersToSearch(filters),
+    round:
+      (filters.stage && roundFor(filters.stage)) ?? roundFor(application.stage),
+    isOneRound: filters.stage !== null,
   };
 
   return (
@@ -98,12 +101,11 @@ export default async function ApplicantPage({
         resume={pane}
         userId={viewer.userId}
         place={place}
-        roundIds={idsByRound(items)}
+        unscoredIds={unscoredByRound(items)}
         idsReadAt={idsReadAt}
         reviews={application.reviews}
-        initialRound={
-          roundIn('round') ?? roundFor(application.stage) ?? 'finalRound'
-        }
+        initialRound={roundIn('round') ?? application.shownRound}
+        isDecided={roundFor(application.stage) === null}
         isAdmin={isAdmin}
         answers={
           <>

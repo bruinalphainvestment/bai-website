@@ -32,21 +32,21 @@ export function ApplicantBar({
   facts: string;
   place: ListPlace;
 }) {
-  const { id, order, filters } = place;
+  const { id, order, filters, round } = place;
   const { ids, search } = useListOrder(place);
   const index = ids.indexOf(id);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const previousRef = useRef<HTMLAnchorElement>(null);
   const nextRef = useRef<HTMLAnchorElement>(null);
 
-  // Opened by its address: from here on, the order is the one it has now.
+  // Opened by its address: from here on, the order and the round are these.
   useEffect(() => {
     // Not `ids` and `search`, which know nothing yet right after a reload.
     const current = filters + queryToHash(readSearchText());
     if (order.length > 0 && !getOrder(current, id)) {
-      freezeOrder({ search: current, ids: order });
+      freezeOrder({ search: current, ids: order, round });
     }
-  }, [id, order, filters]);
+  }, [id, order, filters, round]);
 
   useEffect(() => {
     if (!shouldFocusName) return;

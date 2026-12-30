@@ -9,6 +9,7 @@ import {
   parseFilters,
   queryFromHash,
   queryToHash,
+  queueHref,
   selectItems,
   type ListItem,
 } from './list';
@@ -47,6 +48,19 @@ it.each([
   expect(filtersToSearch(parseFilters(new URLSearchParams(address)))).toBe(
     search,
   );
+});
+
+it('names the round in the address of the next applicant', () => {
+  expect(queueHref('id', 'application', '')).toBe(
+    '/review/id?round=application',
+  );
+  const search = `?stage=applied${queryToHash('A&B #1')}`;
+  const address = new URL(
+    queueHref('id', 'coffeeChat', search),
+    'https://apply.example.com',
+  );
+  expect(address.search).toBe('?stage=applied&round=coffeeChat');
+  expect(queryFromHash(address.hash)).toBe('A&B #1');
 });
 
 /** In the round of their stage: `mine` is this officer's score, if any. */
@@ -101,11 +115,13 @@ describe('the next applicant to score', () => {
   it('is the first in the order shown, which goes along', () => {
     expect(nextUnscored(items, filters('sort=name'))).toEqual({
       id: 'bob',
+      round: 'application',
       search: '?sort=name',
       ids: ['ann', 'bob', 'cal', 'dee'],
     });
     expect(nextUnscored(items, filters('sort=name'), 'bo')).toEqual({
       id: 'bob',
+      round: 'application',
       search: '?sort=name#q=bo',
       ids: ['bob'],
     });
@@ -116,6 +132,7 @@ describe('the next applicant to score', () => {
       nextUnscored(items, filters('stage=coffeeChat&sort=name'), 'cal'),
     ).toEqual({
       id: 'bob',
+      round: 'application',
       search: '?sort=name',
       ids: ['ann', 'bob', 'cal', 'dee'],
     });

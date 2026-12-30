@@ -17,6 +17,7 @@ import {
 
 import { describeHistory, type HistoryEntry } from './history';
 import type { ListItem, RoundView } from './list';
+import { shownRound } from './queue';
 
 /**
  * What an officer's browser is sent. Officers score before they see what others
@@ -73,6 +74,8 @@ export type Detail = Omit<
 > & {
   reviews: Record<ReviewRound, RoundReviews>;
   history: HistoryEntry[];
+  /** The round the list shows, for the page to open on. */
+  shownRound: ReviewRound;
 };
 
 /** One submitted application, or null. `reveal` works for an admin only. */
@@ -85,10 +88,10 @@ export async function loadDetail(
   if (!application) return null;
   // Averages and the scores inside events must not travel with the rest.
   const { rounds, reviews, events, ...rest } = application;
-  void rounds;
 
   return {
     ...rest,
+    shownRound: shownRound({ stage: rest.stage, rounds }),
     history: describeHistory(events, reviews),
     reviews: recordOf(REVIEW_ROUNDS, (round): RoundReviews => {
       const inRound = reviews.filter((review) => review.round === round);

@@ -17,7 +17,12 @@ import {
   retryEmail,
   type ReleaseResult,
 } from '@/lib/portal/data/release';
-import { setStage, setStages, type MoveResult } from '@/lib/portal/data/review';
+import {
+  setStage,
+  setStages,
+  type MoveResult,
+  type SetStageResult,
+} from '@/lib/portal/data/review';
 import { ForbiddenError } from '@/lib/portal/data/shared';
 import type { EmailStatus } from '@/lib/portal/db/schema';
 import { loadCurrentCycle } from '@/lib/portal/form/current';
@@ -35,26 +40,31 @@ const pageSchema = z.object({
   account: z.string(),
 });
 
+/** An application, with the stage the officer saw. */
 const stageSchema = z.object({
   applicationId: z.guid(),
   stage: z.enum(STAGES),
 });
-const setStageSchema = pageSchema.extend(stageSchema.shape);
+const setStageSchema = pageSchema.extend({
+  ...stageSchema.shape,
+  to: z.enum(STAGES),
+});
 
-/** False, with nothing changed, when the input or the account is wrong. */
+/** `refused`, with nothing changed: the input or the account is wrong. */
 export async function setStageAction(
   input: z.input<typeof setStageSchema>,
-): Promise<boolean> {
+): Promise<SetStageResult | { ok: false; reason: 'refused' }> {
   const viewer = await requireOfficer();
   const parsed = setStageSchema.safeParse(input);
-  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return false;
-  const { applicationId, stage } = parsed.data;
-  const isSaved = await setStage(viewer, applicationId, stage);
+  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) {
+    return { ok: false, reason: 'refused' };
+  }
+  const { applicationId, stage, to } = parsed.data;
+  const result = await setStage(viewer, applicationId, to, stage);
   refresh();
-  return isSaved;
+  return result;
 }
 
-/** With applications, each with the stage the officer saw. */
 const applicationsSchema = pageSchema.extend({
   applications: z.array(stageSchema).min(1).max(2000),
 });

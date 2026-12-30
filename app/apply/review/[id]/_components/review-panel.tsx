@@ -26,6 +26,8 @@ type Props = {
   target: ReviewTarget;
   reviews: RoundReviews;
   queue: Queue;
+  /** Whether a number key gives a score from anywhere on the page. */
+  hasScoreKeys: boolean;
   isAdmin: boolean;
   onRoundChange: (round: ReviewRound) => void;
 };
@@ -35,6 +37,7 @@ export function ReviewPanel({
   target,
   reviews,
   queue,
+  hasScoreKeys,
   isAdmin,
   onRoundChange,
 }: Props) {
@@ -69,18 +72,22 @@ export function ReviewPanel({
   }, [router]);
 
   const nextRef = useRef<HTMLAnchorElement>(null);
+  const scoresRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const score = Number(event.key);
       const isNext = event.key === 'n';
       if ((!isNext && !SCORES.includes(score)) || !isShortcut(event)) return;
+      const canScore =
+        hasScoreKeys || scoresRef.current?.contains(document.activeElement);
+      if (!isNext && !canScore) return;
       event.preventDefault();
       if (isNext) nextRef.current?.click();
       else if (!isLeaving()) change({ score });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [change]);
+  }, [change, hasScoreKeys]);
 
   // A second version is added under the officer's own while they may be typing.
   const notesRef = useRef<HTMLTextAreaElement>(null);
@@ -131,7 +138,7 @@ export function ReviewPanel({
 
       {/* Under the thumb on a phone, whatever else is on the screen. */}
       <div className="rv-score-bar">
-        <fieldset>
+        <fieldset ref={scoresRef}>
           {/* A child of the fieldset itself, or the group has no name. */}
           <legend className="rv-small mb-1 font-semibold">
             {ROUND_LABELS[round]} score{' '}
@@ -190,7 +197,11 @@ export function ReviewPanel({
             <button
               type="button"
               className="rv-link"
-              onClick={() => acknowledgeMerge(target)}
+              onClick={() => {
+                acknowledgeMerge(target);
+                // The button goes away, and would take the focus along.
+                notesRef.current?.focus();
+              }}
             >
               Dismiss
             </button>
@@ -216,9 +227,9 @@ export function ReviewPanel({
         ) : null}
         <div className="rv-next">
           <NextUnscored ref={nextRef} queue={queue} />
-          {queue.total > 0 ? (
+          {queue.left > 0 ? (
             <p className="rv-small ap-muted tabular-nums">
-              {queue.scored} of {queue.total} scored
+              {queue.left} left to score
             </p>
           ) : null}
         </div>

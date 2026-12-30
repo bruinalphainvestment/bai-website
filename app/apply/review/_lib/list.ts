@@ -12,7 +12,7 @@ import {
   type Stage,
 } from '@/lib/portal/types';
 
-import { isUnscored, shownRound } from './queue';
+import { isUnscored, roundFor, shownRound } from './queue';
 
 export const ROUND_LABELS: Record<ReviewRound, string> = {
   application: 'Application',
@@ -98,6 +98,23 @@ export function queryFromHash(hash: string): string {
   return (new URLSearchParams(first).get('q') ?? '').slice(0, 200);
 }
 
+/**
+ * To the next applicant in a round. The address names the round: someone who was
+ * moved a moment ago must not get this score for another one. `search` is the
+ * list's filters and search text.
+ */
+export function queueHref(
+  id: string,
+  round: ReviewRound,
+  search: string,
+): string {
+  // A `#` in the search text itself is encoded.
+  const [filters, hash] = search.split('#');
+  const params = new URLSearchParams(filters);
+  params.set('round', round);
+  return `/review/${id}?${params}${hash ? `#${hash}` : ''}`;
+}
+
 /** What a page gets as `searchParams`. A repeated parameter counts once. */
 export function toParams(
   searchParams: Record<string, string | string[] | undefined>,
@@ -178,14 +195,15 @@ export function countStages(
 
 /**
  * Where this officer goes on reviewing: the first applicant without their score
- * in the list as it is shown, or in the whole list when it shows none. Null when
- * they have scored everyone.
+ * in the list as it is shown, or in the whole list when it shows none. That
+ * applicant's round is the one they score first. Null when they have scored
+ * everyone.
  */
 export function nextUnscored(
   items: ListItem[],
   filters: Filters,
   query = '',
-): { id: string; search: string; ids: string[] } | null {
+): { id: string; round: ReviewRound; search: string; ids: string[] } | null {
   const lists: [Filters, string][] = [
     [filters, query],
     [{ ...filters, stage: null, unscored: false }, ''],
@@ -193,9 +211,11 @@ export function nextUnscored(
   for (const [listFilters, listQuery] of lists) {
     const list = selectItems(items, listFilters, listQuery);
     const next = list.find(isUnscored);
-    if (next) {
+    const round = next && roundFor(next.stage);
+    if (next && round) {
       return {
         id: next.id,
+        round,
         search: filtersToSearch(listFilters) + queryToHash(listQuery),
         ids: list.map(({ id }) => id),
       };

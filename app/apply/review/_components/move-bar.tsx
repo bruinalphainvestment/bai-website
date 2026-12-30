@@ -23,12 +23,18 @@ type Outcome = { move: Move; result: MoveResult };
 /** At the bottom of the screen: what to do with the selected applicants. */
 export function MoveBar({
   selection: { selected, dropped, select, clear, dismissDropped },
+  shown,
   stageLabels,
   userId,
+  onClose,
 }: {
   selection: Selection;
+  /** The applicants on screen, who may not be the selected ones. */
+  shown: ListItem[];
   stageLabels: Record<Stage, string>;
   userId: string;
+  /** The button that had the focus is about to go. */
+  onClose: () => void;
 }) {
   const [to, setTo] = useState<Stage | null>(null);
   const [move, setMove] = useState<Move | null>(null);
@@ -43,6 +49,7 @@ export function MoveBar({
   }, [outcome, error]);
 
   const isSelecting = selected.length > 0;
+  const hidden = selected.filter((item) => !shown.includes(item)).length;
   const hasMessage = Boolean(outcome || error) || dropped.length > 0;
   const moving = selected.filter(({ stage }) => stage !== to);
   // What the last move did gives way to the next selection.
@@ -121,6 +128,7 @@ export function MoveBar({
                   setOutcome(null);
                   setError(null);
                   dismissDropped();
+                  onClose();
                 }}
               >
                 Dismiss
@@ -132,8 +140,16 @@ export function MoveBar({
               <div className="flex items-center gap-4">
                 <p role="status" className="font-semibold tabular-nums">
                   {selected.length} selected
+                  {hidden > 0 ? `, ${hidden} not shown` : null}
                 </p>
-                <button type="button" className="rv-link" onClick={clear}>
+                <button
+                  type="button"
+                  className="rv-link"
+                  onClick={() => {
+                    clear();
+                    onClose();
+                  }}
+                >
                   Clear selection
                 </button>
               </div>

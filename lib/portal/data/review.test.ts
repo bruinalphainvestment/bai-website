@@ -95,6 +95,9 @@ async function emailsOf(applicationId: string) {
     .where(eq(portalEmail.applicationId, applicationId));
 }
 
+/** What `setStage` says about an application the officer may not move. */
+const isMissing = { ok: false, reason: 'missing' };
+
 describe('reading', () => {
   it('hides drafts from officers', async () => {
     const cycle = makeCycle();
@@ -114,7 +117,7 @@ describe('reading', () => {
 
     expect(await listApplications(admin, cycle.id)).toEqual([]);
     expect(await getApplication(admin, id)).toBeNull();
-    expect(await setStage(admin, id, 'accepted')).toBe(false);
+    expect(await setStage(admin, id, 'accepted')).toEqual(isMissing);
     expect(
       await saveReview(
         admin,
@@ -259,7 +262,7 @@ describe('reading', () => {
     expect(
       await saveReview(admin, fromOnePage({ ...review, score: 6 })),
     ).toEqual({ ok: false, reason: 'invalid' });
-    expect(await setStage(admin, id, 'nope' as 'applied')).toBe(false);
+    expect(await setStage(admin, id, 'nope' as 'applied')).toEqual(isMissing);
   });
 });
 
@@ -303,14 +306,36 @@ describe('roles', () => {
   });
 });
 
-describe('moving several applicants', () => {
-  const stageOf = async (id: string) =>
-    (await getApplication(admin, id))?.stage;
-  const movesOf = async (id: string) =>
-    ((await getApplication(admin, id))?.events ?? [])
-      .filter(({ type }) => type === 'stage')
-      .map(({ actor, data }) => ({ actor, data }));
+const stageOf = async (id: string) => (await getApplication(admin, id))?.stage;
+const movesOf = async (id: string) =>
+  ((await getApplication(admin, id))?.events ?? [])
+    .filter(({ type }) => type === 'stage')
+    .map(({ actor, data }) => ({ actor, data }));
 
+it('moves an applicant only from the stage the officer saw', async () => {
+  const { id } = await submitted(makeCycle());
+  expect(await setStage(admin, id, 'finalRound', 'applied')).toEqual({
+    ok: true,
+  });
+  expect(await setStage(reviewer, id, 'rejected', 'applied')).toEqual({
+    ok: false,
+    reason: 'changed',
+    stage: 'finalRound',
+  });
+  expect(await stageOf(id)).toBe('finalRound');
+  // Already where this officer wants it.
+  expect(await setStage(reviewer, id, 'finalRound', 'applied')).toEqual({
+    ok: true,
+  });
+  expect(await movesOf(id)).toEqual([
+    { actor: admin.email, data: { from: 'applied', to: 'finalRound' } },
+  ]);
+  expect(await setStage(reviewer, id, 'rejected', 'finalRound')).toEqual({
+    ok: true,
+  });
+});
+
+describe('moving several applicants', () => {
   it('moves them as one move each would, and tells no applicant', async () => {
     const cycle = makeCycle();
     const ann = await submitted(cycle, 'Ann');
@@ -869,7 +894,7 @@ describe('an officer who also applied', () => {
       ok: false,
       reason: 'missing',
     });
-    expect(await setStage(own, id, 'accepted')).toBe(false);
+    expect(await setStage(own, id, 'accepted')).toEqual(isMissing);
     expect(
       await releaseStages(own, cycle, [
         { applicationId: id, stage: 'rejected' },

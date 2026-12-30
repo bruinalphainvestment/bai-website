@@ -38,16 +38,18 @@ export function StageControl({
     setError(null);
     startTransition(async () => {
       try {
-        const isSaved = await setStageAction({
+        const result = await setStageAction({
           account: userId,
           applicationId,
-          stage: next,
+          stage,
+          to: next,
         });
-        if (!isSaved) {
-          setError(
-            'The stage was not saved. Reload the page before trying again.',
-          );
-        }
+        if (result.ok) return;
+        setError(
+          result.reason === 'changed'
+            ? `Another officer moved this applicant to ${labels[result.stage]}. Review the change, then select a stage again.`
+            : 'The stage was not saved. Reload the page before trying again.',
+        );
       } catch {
         setError(
           'The stage was not saved. Check your connection and select it again.',

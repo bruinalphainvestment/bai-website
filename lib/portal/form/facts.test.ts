@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Question } from '../types';
-import { factsOf } from './facts';
+import { factsOf, withoutMarks } from './facts';
 
 const question = (key: string, extra: Partial<Question> = {}): Question => ({
   key,
@@ -17,6 +17,17 @@ const question = (key: string, extra: Partial<Question> = {}): Question => ({
   maxWords: null,
   scale: null,
   ...extra,
+});
+
+it('takes only the mark out of a form', () => {
+  const section = { key: 'a', title: 'A', description: null };
+  const marked = [
+    { ...section, questions: [question('grade', { showInList: true })] },
+  ];
+  expect(withoutMarks(marked)).toStrictEqual([
+    { ...section, questions: [question('grade')] },
+  ]);
+  expect(marked[0]?.questions[0]?.showInList).toBe(true);
 });
 
 describe('factsOf', () => {

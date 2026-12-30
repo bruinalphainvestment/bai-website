@@ -329,6 +329,31 @@ describe('submitting', () => {
     ).toMatchObject({ ok: true, application: { version: 1 } });
   });
 
+  it('writes nothing when only what officers see beside a name changed', async () => {
+    const cycle = makeCycle();
+    const marked = {
+      ...cycle,
+      sections: cycle.sections.map((section) => ({
+        ...section,
+        questions: section.questions.map((question) => ({
+          ...question,
+          showInList: true as const,
+        })),
+      })),
+    };
+    const { applicant, draft } = await start(cycle);
+    const answers = { why: 'v1' };
+    await submit(applicant, cycle, { answers, version: 0 });
+    expect(
+      await submit(applicant, marked, { answers, version: 1 }),
+    ).toMatchObject({ ok: true, application: { version: 1 } });
+    const events = await db
+      .select({ type: portalEvent.type })
+      .from(portalEvent)
+      .where(eq(portalEvent.applicationId, draft.id));
+    expect(events).toEqual([{ type: 'submit' }]);
+  });
+
   it('counts as new with another form, or for someone whose address changed', async () => {
     const cycle = makeCycle();
     const { applicant, draft } = await start(cycle);
@@ -377,7 +402,9 @@ describe('what an applicant can see', () => {
     const before = await getMine(applicant, cycle.id);
 
     const reviewer = await makeViewer(db, 'reviewer', 'Secret Reviewer');
-    expect(await setStage(reviewer, draft.id, 'rejected')).toBe(true);
+    expect(await setStage(reviewer, draft.id, 'rejected')).toEqual({
+      ok: true,
+    });
     expect(
       await saveReview(
         reviewer,

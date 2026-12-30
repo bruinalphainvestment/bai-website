@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import { count } from '@/lib/portal/format';
 import type { Stage } from '@/lib/portal/types';
@@ -80,16 +80,17 @@ export function ApplicantList({
   useRefreshFor(findMissedScores);
 
   const search = filtersToSearch(filters);
-  const { shown, counts, next, scope } = useMemo(() => {
+  const { all, shown, counts, next } = useMemo(() => {
     const current = parseFilters(new URLSearchParams(search));
     return {
+      all: selectItems(items, { ...current, stage: null, unscored: false }),
       shown: selectItems(items, current, query),
       counts: countStages(items, current, query),
       next: nextUnscored(items, current, query),
-      scope: [current.stage, current.unscored, query.trim()].join('/'),
     };
   }, [items, search, query]);
-  const selection = useSelection(shown, scope);
+  const selection = useSelection(all);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   /** What follows the path in a link that keeps the filters and the search. */
   const linkWith = (patch: Partial<Filters>) =>
@@ -103,6 +104,7 @@ export function ApplicantList({
   return (
     <>
       <ListHeader
+        headingRef={headingRef}
         title={title}
         progress={progressOf(items)}
         next={next}
@@ -193,8 +195,10 @@ export function ApplicantList({
 
       <MoveBar
         selection={selection}
+        shown={shown}
         stageLabels={stageLabels}
         userId={userId}
+        onClose={() => headingRef.current?.focus({ preventScroll: true })}
       />
     </>
   );

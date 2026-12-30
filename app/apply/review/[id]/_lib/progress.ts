@@ -10,20 +10,17 @@ import { isUnscored, roundFor } from '../../_lib/queue';
 import type { ReviewEntry } from '../../_lib/review-store';
 
 /** By the round each applicant is in. Applicants with a decision are in none. */
-export type RoundIds = Record<
-  ReviewRound,
-  { scored: string[]; unscored: string[] }
->;
+export type UnscoredIds = Record<ReviewRound, string[]>;
 
-export function idsByRound(
+export function unscoredByRound(
   items: Pick<ListItem, 'id' | 'stage' | 'rounds'>[],
-): RoundIds {
-  return recordOf(REVIEW_ROUNDS, (round) => {
-    const inRound = items.filter((item) => roundFor(item.stage) === round);
-    const idsWhere = (wanted: boolean) =>
-      inRound.filter((item) => isUnscored(item) === wanted).map(({ id }) => id);
-    return { scored: idsWhere(false), unscored: idsWhere(true) };
-  });
+): UnscoredIds {
+  const unscored = items.filter(isUnscored);
+  return recordOf(REVIEW_ROUNDS, (round) =>
+    unscored
+      .filter(({ stage }) => roundFor(stage) === round)
+      .map(({ id }) => id),
+  );
 }
 
 /** A save this close to the moment the ids were read may be just too late for them. */
@@ -46,16 +43,6 @@ export function isScoredHere(
   );
 }
 
-/** The ids left to score, without those that have a score in this tab. */
-export function findUnscored(
-  roundIds: RoundIds,
-  hasScoreHere: (id: string, round: ReviewRound) => boolean,
-): string[] {
-  return REVIEW_ROUNDS.flatMap((round) =>
-    roundIds[round].unscored.filter((id) => !hasScoreHere(id, round)),
-  );
-}
-
 /** The first one after `id` in the list, going on from its start. Never `id` itself. */
 export function nextAfter(
   order: string[],
@@ -69,21 +56,46 @@ export function nextAfter(
   );
 }
 
-/** Counts the applicants in the list who have a round to score. */
-export function countScored(
-  order: string[],
-  roundIds: RoundIds,
-  unscored: string[],
-): { scored: number; total: number } {
-  const toScore = new Set(
-    REVIEW_ROUNDS.flatMap((round) => [
-      ...roundIds[round].scored,
-      ...roundIds[round].unscored,
-    ]),
-  );
-  const listed = order.filter((id) => toScore.has(id));
-  return {
-    scored: listed.filter((id) => !unscored.includes(id)).length,
-    total: listed.length,
+/** This round, and then the others in turn. */
+function roundsFrom(round: ReviewRound | null): ReviewRound[] {
+  const start = round ? REVIEW_ROUNDS.indexOf(round) : 0;
+  return [...REVIEW_ROUNDS.slice(start), ...REVIEW_ROUNDS.slice(0, start)];
+}
+
+/**
+ * An officer scores one round at a time. Someone who is moved to another stage
+ * leaves the queue, and the next round starts only when this one has nobody
+ * else left.
+ */
+export function readQueue(
+  place: {
+    /** The applicant on the page. */
+    id: string;
+    /** The list, in order. */
+    ids: string[];
+    /** Null when the officer started with someone who has a decision. */
+    round: ReviewRound | null;
+    /** The list has one stage, so no other round follows. */
+    isOneRound: boolean;
+  },
+  unscoredIds: UnscoredIds,
+  hasScoreHere: (id: string, round: ReviewRound) => boolean,
+): {
+  next: { id: string; round: ReviewRound } | null;
+  /** In this round, with the applicant on the page. */
+  left: number;
+} {
+  const { id, ids, round, isOneRound } = place;
+  const leftIn = (one: ReviewRound) => {
+    const unscored = new Set(
+      unscoredIds[one].filter((other) => !hasScoreHere(other, one)),
+    );
+    return ids.filter((other) => unscored.has(other));
   };
+  const left = round ? leftIn(round).length : 0;
+  for (const one of isOneRound ? [round] : roundsFrom(round)) {
+    const next = one && nextAfter(ids, leftIn(one), id);
+    if (next) return { next: { id: next, round: one }, left };
+  }
+  return { next: null, left };
 }

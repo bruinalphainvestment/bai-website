@@ -22,7 +22,7 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 | `/form`              | signed in | The application, autosaved                                     |
 | `/status`            | signed in | Stage and decision, as released                                |
 | `/privacy`           | anyone    | What is collected and who sees it (Google sign-in requires it) |
-| `/review`            | officers  | Applicant list, filters, CSV                                   |
+| `/review`            | officers  | Applicant list, filters, moving several applicants, CSV        |
 | `/review/[id]`       | officers  | Answers, resume, scores, notes, stage                          |
 | `/review/release`    | admins    | Shows applicants their stage and emails them                   |
 | `/review/officers`   | admins    | Who may review                                                 |
@@ -39,7 +39,8 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 | `lib/portal/format.ts`          | How dates, counts and sizes are written                                                                                                                 |
 | `app/apply/form/_lib/`          | Autosave in the browser: `draft-store.ts` decides what to send, `writes.ts` and `merge.ts` say what a reply means, `uploads.ts` sends files             |
 | `app/apply/form/_lib/handle.ts` | Autosave on the server, with `answer-write.ts`                                                                                                          |
-| `app/apply/review/_lib/`        | The officers' pages: `review-store.ts` saves reviews, `draft.ts` joins two versions, `load.ts` leaves out what an officer may not see yet               |
+| `app/apply/review/_lib/`        | `review-store.ts` saves reviews, `draft.ts` joins two versions, `load.ts` hides what an officer may not see yet, `queue.ts` gives each stage its round  |
+| `app/apply/review/[id]/_lib/`   | One applicant's page: `progress.ts` picks who is scored next, `reading.ts` arranges the answers                                                         |
 | `app/apply/_lib/`               | Signing out, and what is kept in the browser tab until it is saved                                                                                      |
 
 ## Rules the code keeps
@@ -55,7 +56,9 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 9. A database error is thrown on without the query's values (`lib/portal/db/safe.ts`), because Next prints what nobody catches. Reach the database only through `getDb()`.
 10. Every write from an open page names the account the page was made for, and is refused when someone else has signed in since. Sessions keep no IP address or browser.
 11. Every upload to Blob and every read from it is counted first (`portal_transfer`), and refused once a limit is reached: see below. An upload's row keeps the file's pathname until Blob confirms that the file is gone, so none is lost track of.
-12. Submitting what officers already have, with the same form, is a success that writes nothing and adds nothing to the history.
+12. Submitting what officers already have, with the same form, is a success that writes nothing and adds nothing to the history. `showInList` is not part of the form here (`withoutMarks`).
+13. "Next unscored" stays in one round: the stage filter's, or that of the applicant the officer started with. It goes to the next applicant in the list as it was whose stage is in that round and whom the officer hasn't scored. Only a list without a stage filter goes on to the next round.
+14. A stage change carries the stage the officer saw, for one applicant or several. If another officer has moved the applicant since, nothing changes and the officer is told.
 
 ## Limits of the free plans
 

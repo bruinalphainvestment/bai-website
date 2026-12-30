@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 
+import { withoutMarks } from '@/lib/portal/form/facts';
 import type {
   MyApplication,
   SaveInput,
@@ -32,11 +33,7 @@ export type WriteBody = {
  */
 export function formIdOf(sections: FormSection[]): string {
   return createHash('sha256')
-    .update(
-      JSON.stringify(sections, (key, value: unknown) =>
-        key === 'showInList' ? undefined : value,
-      ),
-    )
+    .update(JSON.stringify(withoutMarks(sections)))
     .digest('base64url')
     .slice(0, 16);
 }

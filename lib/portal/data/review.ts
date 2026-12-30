@@ -158,27 +158,41 @@ export async function saveReview(
   });
 }
 
+export type SetStageResult =
+  | { ok: true }
+  /** No such application, not one this officer may move, or no such stage. */
+  | { ok: false; reason: 'missing' }
+  /** Another officer moved it since. Nothing was written; `stage` is the one now. */
+  | { ok: false; reason: 'changed'; stage: Stage };
+
 /**
  * Moves an application internally. The applicant sees nothing, and nothing they
- * can see changes, until an admin releases it. False for a bad stage or id.
+ * can see changes, until an admin releases it.
  */
 export async function setStage(
   viewer: Viewer,
   applicationId: string,
   stage: Stage,
-): Promise<boolean> {
+  /** The stage the officer saw. Every page sends it. */
+  seen?: Stage,
+): Promise<SetStageResult> {
   requireRole(viewer, 'officer');
-  if (!isId(applicationId) || !STAGES.includes(stage)) return false;
+  if (!isId(applicationId) || !STAGES.includes(stage)) {
+    return { ok: false, reason: 'missing' };
+  }
 
   const db = await getDb();
-  return db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<SetStageResult> => {
     const [row] = await tx
       .select({ stage: portalApplication.stage })
       .from(portalApplication)
       .where(and(reviewable(viewer), eq(portalApplication.id, applicationId)))
       .for('update');
-    if (!row) return false;
-    if (row.stage === stage) return true;
+    if (!row) return { ok: false, reason: 'missing' };
+    if (row.stage === stage) return { ok: true };
+    if (seen && row.stage !== seen) {
+      return { ok: false, reason: 'changed', stage: row.stage };
+    }
 
     await tx
       .update(portalApplication)
@@ -190,7 +204,7 @@ export async function setStage(
       type: 'stage',
       data: { from: row.stage, to: stage },
     });
-    return true;
+    return { ok: true };
   });
 }
 

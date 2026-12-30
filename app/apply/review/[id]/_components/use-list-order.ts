@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from 'react';
 
+import type { ReviewRound } from '@/lib/portal/types';
+
 import { queryToHash } from '../../_lib/list';
 import { getOrder, subscribeToOrder } from '../../_lib/list-order';
 import { useSearchText } from '../../_lib/search-text';
@@ -16,11 +18,19 @@ export type ListPlace = {
   order: string[];
   /** The list's filters, as a query string. */
   filters: string;
+  /** The round to score when the officer starts here. */
+  round: ReviewRound | null;
+  /** The filters name a stage, so the list has one round at most. */
+  isOneRound: boolean;
 };
 
-/** The list the officer came from: its ids in order, and what follows its path. */
-export function useListOrder({ id, order, filters }: ListPlace): {
+/**
+ * The list the officer came from: its ids in order, the round they are scoring,
+ * and what follows its path.
+ */
+export function useListOrder({ id, order, filters, round }: ListPlace): {
   ids: string[];
+  round: ReviewRound | null;
   search: string;
 } {
   const search = filters + queryToHash(useSearchText());
@@ -29,5 +39,5 @@ export function useListOrder({ id, order, filters }: ListPlace): {
     () => getOrder(search, id),
     () => null,
   );
-  return { ids: frozen ?? order, search };
+  return { ids: order, round, ...frozen, search };
 }

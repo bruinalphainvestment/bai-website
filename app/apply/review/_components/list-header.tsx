@@ -1,15 +1,17 @@
 import Link from 'next/link';
 
-import type { nextUnscored } from '../_lib/list';
+import { queueHref, type nextUnscored } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
 
 /** Where this officer stands, and the button that takes them to the next one. */
 export function ListHeader({
+  headingRef,
   title,
   progress: { scored, total },
   next,
   actions,
 }: {
+  headingRef: React.Ref<HTMLHeadingElement>;
   title: string;
   progress: { scored: number; total: number };
   next: ReturnType<typeof nextUnscored>;
@@ -18,7 +20,9 @@ export function ListHeader({
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div>
-        <h1 className="ap-display rv-title">{title} applicants</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="ap-display rv-title">
+          {title} applicants
+        </h1>
         {total > 0 ? (
           <div className="mt-2 flex items-center gap-3">
             <p className="tabular-nums">
@@ -38,11 +42,9 @@ export function ListHeader({
         {actions}
         {next ? (
           <Link
-            href={`/review/${next.id}${next.search}`}
+            href={queueHref(next.id, next.round, next.search)}
             prefetch={false}
-            onNavigate={() =>
-              freezeOrder({ search: next.search, ids: next.ids })
-            }
+            onNavigate={() => freezeOrder(next)}
             className="rv-button rv-button-primary max-md:order-first"
           >
             {scored === 0 ? 'Start reviewing' : 'Continue reviewing'}

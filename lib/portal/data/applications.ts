@@ -9,6 +9,7 @@ import { portalApplication, portalFile } from '../db/schema';
 import { deliverInBackground, queueEmails } from '../email';
 import { sameAnswers } from '../form/answers';
 import { cycleState } from '../form/cycle-state';
+import { withoutMarks } from '../form/facts';
 import { validateAnswers } from '../form/validate';
 import type {
   Answers,
@@ -264,7 +265,10 @@ export async function submit(
     // Officers already have exactly this, so there is nothing to tell them.
     const isSubmitted =
       isAnswered &&
-      isDeepStrictEqual(row.submittedForm, cycle.sections) &&
+      isDeepStrictEqual(
+        withoutMarks(row.submittedForm ?? []),
+        withoutMarks(cycle.sections),
+      ) &&
       row.applicantName === viewer.name &&
       row.applicantEmail === viewer.email;
     if (isSubmitted) {

@@ -16,7 +16,7 @@ import {
 import { readSearchText, replaceAddress } from '../../_lib/search-text';
 import { watchLeaving } from '../../_lib/shortcuts';
 import { onShowRound } from '../../_lib/show-round';
-import type { RoundIds } from '../_lib/progress';
+import type { UnscoredIds } from '../_lib/progress';
 import { useQueue } from './next-unscored';
 import { ReviewPanel } from './review-panel';
 import type { ListPlace } from './use-list-order';
@@ -27,12 +27,14 @@ type Props = {
   resume: { url: string; filename: string } | null;
   userId: string;
   place: ListPlace;
-  /** Who this officer has scored, and who not. */
-  roundIds: RoundIds;
+  /** Who this officer has not scored. */
+  unscoredIds: UnscoredIds;
   /** When the server started to read those. */
   idsReadAt: string;
   reviews: Record<ReviewRound, RoundReviews>;
   initialRound: ReviewRound;
+  /** Nobody is asked to score this applicant any more. */
+  isDecided: boolean;
   isAdmin: boolean;
   /** What the applicant wrote. */
   answers: React.ReactNode;
@@ -60,10 +62,11 @@ export function Workspace({
   resume,
   userId,
   place,
-  roundIds,
+  unscoredIds,
   idsReadAt,
   reviews,
   initialRound,
+  isDecided,
   isAdmin,
   answers,
   children,
@@ -71,9 +74,10 @@ export function Workspace({
   const applicationId = place.id;
   const [tab, setTab] = useState<'answers' | 'review'>('answers');
   const [round, setRound] = useState(initialRound);
+  const [hasPickedRound, setHasPickedRound] = useState(false);
   const target = { userId, applicationId, round };
   const { entry } = useReview(target, reviews[round].mine);
-  const queue = useQueue(userId, place, roundIds, idsReadAt);
+  const queue = useQueue(userId, place, unscoredIds, idsReadAt);
 
   const findMissedSaves = useCallback(
     () =>
@@ -87,6 +91,7 @@ export function Workspace({
 
   const changeRound = useCallback((next: ReviewRound) => {
     setRound(next);
+    setHasPickedRound(true);
     // In the URL so that a reload stays here. Next keeps its own state in step.
     const params = new URLSearchParams(window.location.search);
     params.set('round', next);
@@ -180,6 +185,7 @@ export function Workspace({
             target={target}
             reviews={reviews[round]}
             queue={queue}
+            hasScoreKeys={!isDecided || hasPickedRound}
             isAdmin={isAdmin}
             onRoundChange={changeRound}
           />

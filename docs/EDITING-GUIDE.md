@@ -140,8 +140,11 @@ Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainv
 **To review and send decisions:**
 
 1. An admin adds each officer at **Review → Officers**, using the exact Google account they sign in with.
-2. Officers read applications, give a score from 1 to 5, and write notes.
-3. Moving someone to another stage is private. Applicants see nothing until an admin **releases** it, which updates their status page and emails them that their status has changed. A release cannot be undone.
+2. Officers read applications, give a score from 1 to 5, and write notes. **Start reviewing** opens the first applicant you have not scored, and **Next unscored** (or the `n` key) opens the next one. You score one round at a time. To score only one round, select its stage above the list first.
+3. To move one applicant, change **Stage** on their page. To move several, check the boxes beside their names in the list, select a stage at the bottom of the screen, and click **Move**. The boxes stay checked while you search for more names. If another officer has already moved an applicant, the portal tells you and does not change their stage again.
+4. Moving an applicant to another stage is private. Applicants see nothing until an admin **releases** it, which updates their status page and emails them that their status has changed. A release cannot be undone.
+
+**To show an answer beside each name:** open the cycle in the Studio, open the question under **Questions**, turn on **Show to Officers Beside the Name**, and **Publish**. Officers then see that answer, such as year or major, in the list and on the applicant's page. Select two or three short questions at most. Applicants see no difference.
 
 ---
 
