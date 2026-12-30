@@ -43,6 +43,9 @@ export function watchLeaving(): () => void {
 /** Inputs that take no typing, so a letter or number pressed on one is a shortcut. */
 const NOT_TYPING = ['radio', 'checkbox', 'button', 'submit'];
 
+/** Keys that need Shift: `?` nearly everywhere, and `/` on some keyboards. */
+const TYPED_WITH_SHIFT = ['?', '/'];
+
 /**
  * True when a key press is meant for the page: not typed into a field, not part
  * of a browser shortcut, and not behind an open dialog or menu.
@@ -55,7 +58,7 @@ export function isShortcut(event: KeyboardEvent): boolean {
     event.metaKey ||
     event.ctrlKey ||
     event.altKey ||
-    event.shiftKey
+    (event.shiftKey && !TYPED_WITH_SHIFT.includes(event.key))
   ) {
     return false;
   }

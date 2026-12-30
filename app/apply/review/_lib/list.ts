@@ -12,6 +12,8 @@ import {
   type Stage,
 } from '@/lib/portal/types';
 
+import { isUnscored, shownRound } from './queue';
+
 export const ROUND_LABELS: Record<ReviewRound, string> = {
   application: 'Application',
   coffeeChat: 'Coffee chat',
@@ -30,6 +32,8 @@ export type RoundView = {
 };
 
 export type ListItem = Omit<ApplicationListItem, 'rounds'> & {
+  /** "Junior, Economics": the answers marked for the list. Can be empty. */
+  facts: string;
   rounds: Record<ReviewRound, RoundView>;
 };
 
@@ -37,14 +41,14 @@ export function isReleased(item: Pick<ListItem, 'stage' | 'releasedStage'>) {
   return item.stage === item.releasedStage;
 }
 
-export const SORTS = ['submitted', 'name', ...REVIEW_ROUNDS] as const;
+export const SORTS = ['submitted', 'name', 'myScore', 'average'] as const;
 export type Sort = (typeof SORTS)[number];
 
 /** All but the searched name or email, which the server must not get. */
 export type Filters = {
   stage: Stage | null;
-  /** Only applicants this officer hasn't scored in this round. */
-  todo: ReviewRound | null;
+  /** Only applicants this officer still has to score. */
+  unscored: boolean;
   sort: Sort;
   /** Averages before scoring. The server ignores it for anyone but an admin. */
   showAverages: boolean;
@@ -58,10 +62,14 @@ function oneOf<T extends string>(
 }
 
 export function parseFilters(params: URLSearchParams): Filters {
+  // Older addresses name a round in `sort` and `todo`.
+  const sort = oneOf([...SORTS, ...REVIEW_ROUNDS], params.get('sort'));
   return {
     stage: oneOf(STAGES, params.get('stage')),
-    todo: oneOf(REVIEW_ROUNDS, params.get('todo')),
-    sort: oneOf(SORTS, params.get('sort')) ?? 'submitted',
+    unscored:
+      params.get('unscored') === '1' ||
+      oneOf(REVIEW_ROUNDS, params.get('todo')) !== null,
+    sort: oneOf(SORTS, sort) ?? (sort ? 'average' : 'submitted'),
     showAverages: params.get('averages') === 'shown',
   };
 }
@@ -70,7 +78,7 @@ export function parseFilters(params: URLSearchParams): Filters {
 export function filtersToSearch(filters: Filters): string {
   const params = new URLSearchParams();
   if (filters.stage) params.set('stage', filters.stage);
-  if (filters.todo) params.set('todo', filters.todo);
+  if (filters.unscored) params.set('unscored', '1');
   if (filters.sort !== 'submitted') params.set('sort', filters.sort);
   if (filters.showAverages) params.set('averages', 'shown');
   const search = params.toString();
@@ -104,7 +112,7 @@ export function toParams(
 
 function matches(
   item: ListItem,
-  { todo }: Pick<Filters, 'todo'>,
+  { unscored }: Pick<Filters, 'unscored'>,
   query: string,
 ): boolean {
   const text = query.trim().toLowerCase();
@@ -115,7 +123,7 @@ function matches(
   ) {
     return false;
   }
-  return !todo || item.rounds[todo].myScore === null;
+  return !unscored || isUnscored(item);
 }
 
 function compare(a: ListItem, b: ListItem, sort: Sort): number {
@@ -124,9 +132,12 @@ function compare(a: ListItem, b: ListItem, sort: Sort): number {
       return b.submittedAt.localeCompare(a.submittedAt);
     case 'name':
       return a.name.localeCompare(b.name);
-    default:
-      // Highest first. No average, or a hidden one, goes last.
-      return (b.rounds[sort].average ?? 0) - (a.rounds[sort].average ?? 0);
+    default: {
+      // Highest first. No score, or a hidden average, goes last.
+      const scoreOf = (item: ListItem) =>
+        item.rounds[shownRound(item)][sort] ?? 0;
+      return scoreOf(b) - scoreOf(a);
+    }
   }
 }
 
@@ -166,6 +177,34 @@ export function countStages(
 }
 
 /**
+ * Where this officer goes on reviewing: the first applicant without their score
+ * in the list as it is shown, or in the whole list when it shows none. Null when
+ * they have scored everyone.
+ */
+export function nextUnscored(
+  items: ListItem[],
+  filters: Filters,
+  query = '',
+): { id: string; search: string; ids: string[] } | null {
+  const lists: [Filters, string][] = [
+    [filters, query],
+    [{ ...filters, stage: null, unscored: false }, ''],
+  ];
+  for (const [listFilters, listQuery] of lists) {
+    const list = selectItems(items, listFilters, listQuery);
+    const next = list.find(isUnscored);
+    if (next) {
+      return {
+        id: next.id,
+        search: filtersToSearch(listFilters) + queryToHash(listQuery),
+        ids: list.map(({ id }) => id),
+      };
+    }
+  }
+  return null;
+}
+
+/**
  * The ids of the filtered list, in order, with this applicant in it even when
  * they don't match. Empty when they aren't among `items`.
  */
@@ -178,7 +217,7 @@ export function orderAround(
   const ids = selectItems(items, {
     ...filters,
     stage: null,
-    todo: null,
+    unscored: false,
   })
     .map((item) => item.id)
     .filter((one) => one === id || matching.has(one));

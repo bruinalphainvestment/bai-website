@@ -2,53 +2,67 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { count } from '@/lib/portal/format';
-import {
-  REVIEW_ROUNDS,
-  STAGES,
-  type ReviewRound,
-  type Stage,
-} from '@/lib/portal/types';
+import { REVIEW_ROUNDS, type Stage } from '@/lib/portal/types';
 
 import {
   countStages,
   filtersToSearch,
+  nextUnscored,
   parseFilters,
   queryToHash,
-  ROUND_LABELS,
   selectItems,
   SORTS,
   type Filters,
   type ListItem,
   type Sort,
 } from '../_lib/list';
+import { progressOf } from '../_lib/queue';
 import { getStoredScores } from '../_lib/review-store';
-import { replaceAddress, useSearchText } from '../_lib/search-text';
+import { replaceAddress } from '../_lib/search-text';
 import { ApplicantTable } from './applicant-table';
+import { ListHeader } from './list-header';
+import { ListToolbar } from './list-toolbar';
+import { MoveBar } from './move-bar';
+import { SelectAll } from './select-all';
+import { useQuery } from './use-query';
 import { useRefreshFor } from './use-refresh-for';
+import { useSelection } from './use-selection';
 
 const SORT_LABELS: Record<Sort, string> = {
   submitted: 'Newest first',
   name: 'Name',
-  application: 'Application score',
-  coffeeChat: 'Coffee chat score',
-  finalRound: 'Interview score',
-};
-const QUERY_DELAY_MS = 200;
-
-type Props = {
-  items: ListItem[];
-  stageLabels: Record<Stage, string>;
-  isAdmin: boolean;
+  myScore: 'My score',
+  average: 'Average',
 };
 
 /**
  * Every applicant is already here, so filtering is instant. The filters live
  * in the URL: Back, a reload and a shared link all show the same list.
  */
-export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
+export function ApplicantList({
+  title,
+  items,
+  stageLabels,
+  userId,
+  isAdmin,
+  isOwnHidden,
+  actions,
+  notices,
+}: {
+  title: string;
+  items: ListItem[];
+  stageLabels: Record<Stage, string>;
+  userId: string;
+  isAdmin: boolean;
+  /** The officer applied too, and their application is not among `items`. */
+  isOwnHidden: boolean;
+  /** Beside the title, before the button that starts reviewing. */
+  actions: React.ReactNode;
+  notices: React.ReactNode;
+}) {
   const filters = parseFilters(new URLSearchParams(useSearchParams()));
   const [query, setQuery] = useQuery();
 
@@ -66,113 +80,61 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
   useRefreshFor(findMissedScores);
 
   const search = filtersToSearch(filters);
-  const { shown, counts } = useMemo(() => {
+  const { shown, counts, next, scope } = useMemo(() => {
     const current = parseFilters(new URLSearchParams(search));
     return {
       shown: selectItems(items, current, query),
       counts: countStages(items, current, query),
+      next: nextUnscored(items, current, query),
+      scope: [current.stage, current.unscored, query.trim()].join('/'),
     };
   }, [items, search, query]);
+  const selection = useSelection(shown, scope);
 
   /** What follows the path in a link that keeps the filters and the search. */
   const linkWith = (patch: Partial<Filters>) =>
     filtersToSearch({ ...filters, ...patch }) + queryToHash(query);
   const change = (patch: Partial<Filters>) =>
     replaceAddress(`/review${linkWith(patch)}`);
-  const isFiltered = Boolean(query.trim() || filters.stage || filters.todo);
   const hasHidden = items.some((item) =>
     REVIEW_ROUNDS.some((round) => item.rounds[round].isHidden),
   );
 
   return (
     <>
-      <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-[minmax(16rem,24rem)_14rem]">
-        <div className="order-first max-md:col-span-2">
-          <label htmlFor="applicant-search" className="rv-label">
-            Search by name or email
-          </label>
-          <input
-            id="applicant-search"
-            type="search"
-            className="rv-input"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={200}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+      <ListHeader
+        title={title}
+        progress={progressOf(items)}
+        next={next}
+        actions={actions}
+      />
+      {notices}
+
+      <ListToolbar
+        filters={filters}
+        query={query}
+        counts={counts}
+        stageLabels={stageLabels}
+        linkWith={linkWith}
+        onChange={change}
+        onQuery={setQuery}
+      />
+
+      <div className="rv-list-meta rv-small ap-muted">
+        <div className="flex items-center max-lg:w-full">
+          {/* A wide screen has this box, and the order, in the column headings. */}
+          <SelectAll
+            shown={shown}
+            selection={selection}
+            className="-ml-1 lg:hidden"
           />
-        </div>
-        <div>
-          <label htmlFor="applicant-todo" className="rv-label">
-            Left for me to score
-          </label>
-          <select
-            id="applicant-todo"
-            className="rv-input rv-select"
-            value={filters.todo ?? ''}
-            onChange={(event) =>
-              change({
-                todo: (event.target.value || null) as ReviewRound | null,
-              })
-            }
-          >
-            <option value="">Everyone</option>
-            {REVIEW_ROUNDS.map((round) => (
-              <option key={round} value={round}>
-                {ROUND_LABELS[round]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="order-first md:hidden">
-          <label htmlFor="applicant-stage" className="rv-label">
-            Stage
-          </label>
-          <select
-            id="applicant-stage"
-            className="rv-input rv-select"
-            value={filters.stage ?? ''}
-            onChange={(event) =>
-              change({ stage: (event.target.value || null) as Stage | null })
-            }
-          >
-            <option value="">All stages ({counts.all})</option>
-            {STAGES.map((stage) => (
-              <option key={stage} value={stage}>
-                {stageLabels[stage]} ({counts.byStage[stage]})
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <nav aria-label="Stage" className="rv-stages mt-4 max-md:hidden">
-        {[null, ...STAGES].map((stage) => (
-          <Link
-            key={stage ?? 'all'}
-            href={`/review${linkWith({ stage })}`}
-            aria-current={filters.stage === stage ? 'true' : undefined}
-            onNavigate={(event) => {
-              event.preventDefault();
-              change({ stage });
-            }}
-          >
-            {stage ? stageLabels[stage] : 'All'}
-            <span>{stage ? counts.byStage[stage] : counts.all}</span>
-          </Link>
-        ))}
-      </nav>
-
-      <div className="rv-small ap-muted mt-4 mb-2 flex flex-wrap items-center gap-x-4 lg:px-3">
-        <div className="flex items-center justify-between gap-4 max-lg:w-full">
           <p role="status">
             {shown.length === items.length
               ? count(items.length, 'applicant')
               : `${shown.length} of ${items.length} applicants`}
           </p>
-          {/* A wide screen sorts from the column headings. */}
-          <label className="flex items-center gap-2 lg:hidden">
-            Sort
+          <label className="ml-auto lg:hidden">
+            <span className="sr-only">Sort</span>
             <select
               className="rv-input rv-select"
               value={filters.sort}
@@ -186,7 +148,8 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
             </select>
           </label>
         </div>
-        {hasHidden ? <p>You see an average once you have scored too.</p> : null}
+        {isOwnHidden ? <p>Your own application is hidden.</p> : null}
+        {hasHidden ? <p>Averages appear after you score.</p> : null}
         {isAdmin && (hasHidden || filters.showAverages) ? (
           <Link
             href={`/review${linkWith({ showAverages: !filters.showAverages })}`}
@@ -195,31 +158,29 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
             className="rv-link"
           >
             {filters.showAverages
-              ? 'Hide averages I haven’t scored'
-              : 'Show every average'}
+              ? 'Hide averages until I score'
+              : 'Show all averages'}
           </Link>
         ) : null}
       </div>
 
       {shown.length === 0 ? (
-        <div className="border-t border-(--ap-hairline) py-12">
+        <div className="border-t border-(--ap-hairline) py-10">
           <p>
-            {filters.todo && !query.trim() && !filters.stage
-              ? `You have scored everyone for the ${ROUND_LABELS[filters.todo].toLowerCase()} round.`
+            {filters.unscored && !query.trim() && !filters.stage
+              ? 'You have scored every applicant.'
               : 'No applicants match.'}
           </p>
-          {isFiltered ? (
-            <button
-              type="button"
-              className="rv-link"
-              onClick={() => {
-                change({ stage: null, todo: null });
-                setQuery('');
-              }}
-            >
-              Show all applicants
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="rv-link"
+            onClick={() => {
+              change({ stage: null, unscored: false });
+              setQuery('');
+            }}
+          >
+            Show all applicants
+          </button>
         </div>
       ) : (
         <ApplicantTable
@@ -227,43 +188,17 @@ export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
           sort={filters.sort}
           search={linkWith({})}
           stageLabels={stageLabels}
+          selection={selection}
           onSort={(sort) => change({ sort })}
         />
       )}
+
+      <MoveBar
+        selected={selection.selected}
+        stageLabels={stageLabels}
+        userId={userId}
+        onClear={selection.clear}
+      />
     </>
   );
-}
-
-/** What is typed, written to the URL after a pause. */
-function useQuery(): [string, (query: string) => void] {
-  const urlQuery = useSearchText();
-  const [state, setState] = useState({
-    query: urlQuery,
-    written: urlQuery,
-    seen: urlQuery,
-  });
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  // The URL changed and it wasn't this box: Back, or a link to this page.
-  if (urlQuery !== state.seen) {
-    const isOurs = urlQuery === state.written || state.query !== state.written;
-    setState({
-      ...state,
-      seen: urlQuery,
-      ...(isOurs ? {} : { query: urlQuery, written: urlQuery }),
-    });
-  }
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const setQuery = (query: string) => {
-    setState((current) => ({ ...current, query }));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const written = query.trim();
-      setState((current) => ({ ...current, written }));
-      replaceAddress(`/review${window.location.search}${queryToHash(query)}`);
-    }, QUERY_DELAY_MS);
-  };
-  return [state.query, setQuery];
 }

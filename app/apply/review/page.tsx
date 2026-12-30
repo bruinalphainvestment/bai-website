@@ -35,46 +35,23 @@ export default async function ReviewPage({
       <ReviewShell viewer={viewer} active="applicants">
         <h1 className="ap-display rv-title">Applicants</h1>
         <p className="mt-4 max-w-prose">
-          No application cycle is current. Choose one in the Studio, under
-          Applications → Portal Page, and its applicants show here.
+          No application cycle is current. Select one in the Studio under
+          Applications → Portal Page.
         </p>
       </ReviewShell>
     );
   }
 
   const [items, mine, storage] = await Promise.all([
-    loadList(viewer, cycle.id, { showAverages }),
+    loadList(viewer, cycle.id, { showAverages, sections: cycle.sections }),
     getMine(viewer, cycle.id),
     storageNotice(viewer),
   ]);
   const isAdmin = viewer.officer === 'admin';
+  const hasApplied = Boolean(mine?.submittedAt);
   const unreleased = items.filter((item) => !isReleased(item)).length;
-
-  return (
-    <ReviewShell viewer={viewer} active="applicants">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h1 className="ap-display rv-title">{cycle.title} applicants</h1>
-        {items.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={`/api/portal/export?cycle=${encodeURIComponent(cycle.id)}`}
-              download
-              className="rv-button"
-            >
-              Download CSV
-            </a>
-            {isAdmin && unreleased > 0 ? (
-              <Link
-                href="/review/release"
-                className="rv-button rv-button-primary"
-              >
-                Release {count(unreleased, 'decision')}
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
+  const notices = (
+    <>
       {storage ? <StorageNotice notice={storage} /> : null}
       {isAdmin ? (
         <EmailNotice
@@ -82,23 +59,50 @@ export default async function ReviewPage({
           isEmailSetUp={emailConfig() !== null}
         />
       ) : null}
-      {mine?.submittedAt ? (
-        <p className="rv-small ap-muted mb-4">
-          Your own application is not shown to you here.
-        </p>
-      ) : null}
+    </>
+  );
 
+  return (
+    <ReviewShell viewer={viewer} active="applicants">
       {items.length === 0 ? (
-        <p className="max-w-prose border-t border-(--ap-hairline) py-12">
-          {mine?.submittedAt ? 'Nobody else' : 'Nobody'} has submitted an
-          application yet. Each one shows here as soon as it is submitted;
-          drafts stay private.
-        </p>
+        <>
+          <h1 className="ap-display rv-title mb-5">{cycle.title} applicants</h1>
+          {notices}
+          <p className="border-t border-(--ap-hairline) py-10">
+            {hasApplied
+              ? 'No other applications have been submitted. Your own application is hidden.'
+              : 'No applications have been submitted.'}
+          </p>
+        </>
       ) : (
         <ApplicantList
+          title={cycle.title}
           items={items}
           stageLabels={stageLabels(cycle)}
+          userId={viewer.userId}
           isAdmin={isAdmin}
+          isOwnHidden={hasApplied}
+          notices={notices}
+          actions={
+            <>
+              <a
+                href={`/api/portal/export?cycle=${encodeURIComponent(cycle.id)}`}
+                download
+                className="rv-button"
+              >
+                Download CSV
+              </a>
+              {isAdmin && unreleased > 0 ? (
+                // On a phone, the link in the navigation right above is enough.
+                <Link
+                  href="/review/release"
+                  className="rv-button max-md:hidden"
+                >
+                  Release {count(unreleased, 'decision')}
+                </Link>
+              ) : null}
+            </>
+          }
         />
       )}
     </ReviewShell>

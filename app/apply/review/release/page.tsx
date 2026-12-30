@@ -38,7 +38,7 @@ export default async function ReleasePage() {
         sees: releasedStage ? labels[releasedStage] : null,
       }));
     return cycle && waiting.length > 0
-      ? [{ stage, copy: cycle.stages[stage], people: waiting }]
+      ? [{ stage, copy: cycle.stages[stage], applicants: waiting }]
       : [];
   });
 
@@ -46,15 +46,14 @@ export default async function ReleasePage() {
     <ReviewShell viewer={viewer} active="release">
       <h1 className="ap-display rv-title">Release decisions</h1>
       <p className="mt-2 mb-6 max-w-[68ch]">
-        Applicants see a new stage only when you release it here.{' '}
+        Applicants see a new stage only after it is released.{' '}
         {isEmailSetUp
-          ? 'Each one also gets an email that says there is news, without saying what it is.'
-          : 'Email is not set up on this site yet, so nobody is emailed. They see it when they sign in.'}
+          ? 'Each applicant is also emailed. The email does not state the decision.'
+          : 'Email is not set up, so applicants are not notified.'}
       </p>
-      <EmailNotice
-        undelivered={findUndelivered(items)}
-        isEmailSetUp={isEmailSetUp}
-      />
+      {isEmailSetUp ? (
+        <EmailNotice undelivered={findUndelivered(items)} isEmailSetUp />
+      ) : null}
       <ReleaseForm groups={groups} isEmailSetUp={isEmailSetUp} />
     </ReviewShell>
   );

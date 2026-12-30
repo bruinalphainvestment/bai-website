@@ -378,12 +378,12 @@ export function createReviewStore(browser: Browser) {
           'You may no longer have access, or this application is gone. Copy your notes before you leave.',
         );
       }
+      return failed('Not saved because of a server error. Retrying.', true);
+    } catch {
       return failed(
-        'Something went wrong on our side. Trying again soon.',
+        'Not saved because there is no connection. Retrying.',
         true,
       );
-    } catch {
-      return failed('No connection. Trying again soon.', true);
     } finally {
       clearTimeout(timer);
     }

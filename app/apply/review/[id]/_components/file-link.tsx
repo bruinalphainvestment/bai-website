@@ -14,20 +14,22 @@ export function fileUrl(file: FileInfo): string {
 export function FileLink({ file }: { file: FileInfo }) {
   const pdf = isPdf(file);
   return (
-    <a
-      href={fileUrl(file)}
-      {...(pdf
-        ? { target: '_blank', rel: 'noopener' }
-        : { download: file.filename })}
-      className="ap-link wrap-anywhere"
-    >
-      {file.filename}
-      <span className="sr-only">
-        {pdf ? ' (opens in a new tab)' : ' (downloads)'}
-      </span>
-      <span className="rv-small ap-muted ml-2 inline-block no-underline">
+    <>
+      <a
+        href={fileUrl(file)}
+        {...(pdf
+          ? { target: '_blank', rel: 'noopener' }
+          : { download: file.filename })}
+        className="rv-plain"
+      >
+        {file.filename}
+        <span className="sr-only">
+          {pdf ? ' (opens in a new tab)' : ' (downloads)'}
+        </span>
+      </a>{' '}
+      <span className="ap-muted whitespace-nowrap">
         {pdf ? 'PDF' : 'Word'}, {formatSize(file.size)}
       </span>
-    </a>
+    </>
   );
 }

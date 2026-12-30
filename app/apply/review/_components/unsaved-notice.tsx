@@ -60,8 +60,8 @@ export function UnsavedNotice({
       {toCheck[0] ? (
         <div role="alert" className="rv-notice rv-small mb-4">
           {toCheck.length === 1
-            ? `You changed your ${describe(toCheck[0])} in two places. Check what it says now. `
-            : `You changed ${toCheck.length} of your reviews in two places. Check what they say now. `}
+            ? `Your ${describe(toCheck[0])} was changed in two places. Check the saved version. `
+            : `${toCheck.length} of your reviews were changed in two places. Check the saved versions. `}
           <Openers targets={toCheck} applicationId={applicationId} />
         </div>
       ) : null}

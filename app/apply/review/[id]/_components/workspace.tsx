@@ -8,18 +8,27 @@ import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 import { useRefreshFor } from '../../_components/use-refresh-for';
 import { queryToHash } from '../../_lib/list';
 import type { RoundReviews } from '../../_lib/load';
-import { findMissedSave, showOnScreen } from '../../_lib/review-store';
+import {
+  findMissedSave,
+  showOnScreen,
+  type ReviewEntry,
+} from '../../_lib/review-store';
 import { readSearchText, replaceAddress } from '../../_lib/search-text';
 import { watchLeaving } from '../../_lib/shortcuts';
 import { onShowRound } from '../../_lib/show-round';
+import type { RoundIds } from '../_lib/progress';
+import { useQueue } from './next-unscored';
 import { ReviewPanel } from './review-panel';
+import type { ListPlace } from './use-list-order';
 import { useResumePane } from './use-resume-pane';
 import { useReview } from './use-review';
 
 type Props = {
   resume: { url: string; filename: string } | null;
   userId: string;
-  applicationId: string;
+  place: ListPlace;
+  /** Who this officer has scored, and who not. */
+  roundIds: RoundIds;
   reviews: Record<ReviewRound, RoundReviews>;
   initialRound: ReviewRound;
   isAdmin: boolean;
@@ -29,25 +38,39 @@ type Props = {
   children: React.ReactNode;
 };
 
+/** A score given with a number key shows on the switch even when the panel doesn't. */
+function summarize(entry: ReviewEntry): string | null {
+  if (entry.status === 'failed') return ': not saved';
+  if (entry.otherScore !== undefined || entry.isMerged) {
+    return ': needs attention';
+  }
+  return entry.score === null ? null : `: ${entry.score}`;
+}
+
 /**
  * Three columns on a wide screen: resume, answers, review. A laptop gets two,
  * with a switch between answers and review next to the resume. A phone gets
- * one, with the same switch, and opens the resume in its own tab.
+ * one, with the same switch, and opens the resume in its own tab. Where there is
+ * a switch, the scores stay at the bottom of the screen. All of it is in
+ * `applicant.css`, so that nothing loads twice when the width changes.
  */
 export function Workspace({
   resume,
   userId,
-  applicationId,
+  place,
+  roundIds,
   reviews,
   initialRound,
   isAdmin,
   answers,
   children,
 }: Props) {
+  const applicationId = place.id;
   const [tab, setTab] = useState<'answers' | 'review'>('answers');
   const [round, setRound] = useState(initialRound);
   const target = { userId, applicationId, round };
   const { entry } = useReview(target, reviews[round].mine);
+  const queue = useQueue(userId, place, roundIds);
 
   const findMissedSaves = useCallback(
     () =>
@@ -83,42 +106,26 @@ export function Workspace({
 
   const [isResumeHidden, setResumeHidden] = useResumePane();
   const hasPane = resume !== null && !isResumeHidden;
-  // From this width on, answers and review are side by side with no switch.
-  const layout = hasPane
-    ? {
-        columns:
-          'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_21rem]',
-        contents: 'xl:contents',
-        noSwitch: 'xl:hidden',
-        hidden: 'max-xl:hidden',
-        rail: 'rv-rail-xl',
-      }
-    : {
-        columns: 'lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-x-12',
-        contents: 'lg:contents',
-        noSwitch: 'lg:hidden',
-        hidden: 'max-lg:hidden',
-        rail: 'rv-rail-lg',
-      };
 
   return (
-    <div className={`grid gap-x-8 ${layout.columns}`}>
+    <div className="rv-work" data-pane={hasPane || undefined} data-tab={tab}>
       {hasPane ? (
         <section aria-label="Resume" className="max-lg:hidden">
           <div className="rv-resume">
-            <div className="flex items-center justify-between gap-4 pb-1">
+            <div className="flex items-center justify-between gap-4">
               <a
                 href={resume.url}
                 target="_blank"
                 rel="noopener"
-                className="rv-link rv-small min-w-0"
+                title="Open in a new tab"
+                className="rv-plain rv-small truncate"
               >
-                <span className="truncate">{resume.filename}</span>
+                {resume.filename}
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
               <button
                 type="button"
-                className="rv-link rv-small shrink-0 gap-1.5"
+                className="rv-tool"
                 onClick={() => setResumeHidden(true)}
               >
                 <PanelLeftClose size={16} aria-hidden />
@@ -135,12 +142,8 @@ export function Workspace({
         </section>
       ) : null}
 
-      <div className={`min-w-0 ${layout.contents}`}>
-        <div
-          role="group"
-          aria-label="Show"
-          className={`rv-tabs ${layout.noSwitch}`}
-        >
+      <div className="rv-main">
+        <div role="group" aria-label="Show" className="rv-tabs">
           <button
             type="button"
             aria-pressed={tab === 'answers'}
@@ -153,24 +156,14 @@ export function Workspace({
             aria-pressed={tab === 'review'}
             onClick={() => setTab('review')}
           >
-            My review
-            {/* A score given with a number key shows even when the panel doesn't. */}
-            {entry.status === 'failed'
-              ? ': not saved'
-              : entry.otherScore !== undefined || entry.isMerged
-                ? ': check it'
-                : entry.score !== null
-                  ? `: ${entry.score}`
-                  : null}
+            Your review{summarize(entry)}
           </button>
         </div>
-        <div
-          className={`min-w-0 pt-4 ${tab === 'answers' ? '' : layout.hidden}`}
-        >
+        <div className="rv-reading">
           {resume && isResumeHidden ? (
             <button
               type="button"
-              className="rv-link mb-2 gap-1.5 max-lg:hidden"
+              className="rv-tool max-lg:hidden"
               onClick={() => setResumeHidden(false)}
             >
               <PanelLeftOpen size={16} aria-hidden />
@@ -179,16 +172,15 @@ export function Workspace({
           ) : null}
           {answers}
         </div>
-        <div className={`min-w-0 ${tab === 'review' ? '' : layout.hidden}`}>
-          <div className={`rv-rail ${layout.rail}`}>
-            <ReviewPanel
-              target={target}
-              reviews={reviews[round]}
-              isAdmin={isAdmin}
-              onRoundChange={changeRound}
-            />
-            {children}
-          </div>
+        <div className="rv-rail">
+          <ReviewPanel
+            target={target}
+            reviews={reviews[round]}
+            queue={queue}
+            isAdmin={isAdmin}
+            onRoundChange={changeRound}
+          />
+          <div className="rv-review-part rv-rail-more">{children}</div>
         </div>
       </div>
     </div>

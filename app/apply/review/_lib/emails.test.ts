@@ -17,6 +17,7 @@ function item(
     id,
     name: `Name ${id}`,
     email: `${id}@example.com`,
+    facts: '',
     submittedAt: '2027-01-04T00:00:00.000Z',
     stage: 'applied',
     releasedStage: null,

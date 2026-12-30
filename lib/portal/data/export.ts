@@ -20,7 +20,7 @@ import { recordEvent } from './shared';
 const ROUND_LABELS: Record<ReviewRound, string> = {
   application: 'Application average',
   coffeeChat: 'Coffee chat average',
-  finalRound: 'Final round average',
+  finalRound: 'Interview average',
 };
 
 function answerText(

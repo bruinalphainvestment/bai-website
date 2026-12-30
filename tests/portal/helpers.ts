@@ -234,7 +234,7 @@ export async function releaseStage(
   await admin.getByRole('checkbox', { name: applicant.name }).check();
   await admin.getByRole('button', { name: 'Review and release' }).click();
   await admin.getByRole('button', { name: 'Release 1 decision' }).click();
-  await expect(admin.getByText('Released to 1 person.')).toBeVisible();
+  await expect(admin.getByText('Released to 1 applicant.')).toBeVisible();
 }
 
 /** No accessibility problems that a machine can find, at the level we hold to. */

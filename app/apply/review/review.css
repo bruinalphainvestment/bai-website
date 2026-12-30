@@ -6,7 +6,6 @@
 @layer components {
   .rv {
     --rv-control: 2.75rem;
-    --rv-mark: var(--color-gold-end);
     /* Height of the applicant bar, which other things stick below. */
     --rv-bar: 3.5rem;
 
@@ -21,12 +20,12 @@
   @media (min-width: 64rem) {
     .rv {
       --rv-control: 2.25rem;
-      padding-top: 2rem;
+      padding-top: 1.75rem;
     }
   }
 
   /* The shared header and footer line up with these wider pages. */
-  .apply:has(.rv) :is(.ap-header-inner, .ap-footer) {
+  .apply:has(.rv) :is(.ap-header-inner, footer.ap-shell) {
     width: 100%;
     max-width: 104rem;
     margin-inline: auto;
@@ -69,16 +68,18 @@
     display: flex;
     align-items: center;
     min-height: 2.75rem;
-    border-bottom: 3px solid transparent;
+    border-bottom: 2px solid transparent;
+    color: var(--ap-muted);
     font-size: 0.9375rem;
   }
 
   .rv-nav a:hover {
-    border-color: var(--ap-hairline);
+    color: var(--ap-ink);
   }
 
   .rv-nav a[aria-current='page'] {
     border-color: var(--ap-gold);
+    color: var(--ap-ink);
     font-weight: 600;
   }
 
@@ -127,20 +128,20 @@
     cursor: default;
   }
 
+  /* An action beside the text it is about. Its weight tells it apart. */
   .rv-link {
     display: inline-flex;
     align-items: center;
     min-height: var(--rv-control);
+    color: var(--ap-ink);
+    font-weight: 600;
     text-align: left;
-    text-decoration: underline;
-    text-decoration-color: var(--ap-gold);
-    text-decoration-thickness: 2px;
     text-underline-offset: 0.28em;
     cursor: pointer;
   }
 
-  .rv-link:hover {
-    text-decoration-color: currentColor;
+  .rv-link:is(:hover, :focus-visible) {
+    text-decoration: underline;
   }
 
   .rv-input {
@@ -199,22 +200,156 @@
     line-height: 1.4;
   }
 
+  .rv-notice {
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--ap-edge);
+    border-radius: 2px;
+    background: var(--ap-field);
+  }
+
+  .rv-notice[data-tone='bad'] {
+    border-color: var(--ap-error);
+  }
+
+  /* Stays at the bottom of the screen while there is something to confirm. */
+  .rv-action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    margin-top: 1.5rem;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--color-navy);
+    background: var(--color-cream);
+    /* Covers the tint of a row, which reaches this far past the text. */
+    box-shadow:
+      -0.5rem 0 var(--color-cream),
+      0.5rem 0 var(--color-cream);
+  }
+
+  /* So that the bar doesn't cover what the keyboard moves to. */
+  .rv:has(.rv-action-bar) :is(a, input, button) {
+    scroll-margin-block: 3.5rem 6rem;
+  }
+
+  .rv-dialog {
+    width: min(32rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 1.5rem;
+    border-radius: 2px;
+    background: var(--color-cream);
+    color: var(--color-navy);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow-y: auto;
+  }
+
+  .rv-dialog::backdrop {
+    background: rgb(10 20 40 / 0.6);
+  }
+
   /* ─── The list ─────────────────────────────────────────────────────────── */
+
+  .rv-progress {
+    width: 10rem;
+    height: 4px;
+    background: var(--ap-hairline);
+  }
+
+  .rv-progress div {
+    height: 100%;
+    background: var(--color-navy);
+  }
+
+  .rv-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 1rem;
+    align-items: center;
+  }
+
+  .rv-search {
+    position: relative;
+    grid-column: 1 / -1;
+  }
+
+  /* The key that leads here, where there is a keyboard. */
+  .rv-search kbd {
+    display: none;
+    position: absolute;
+    top: 50%;
+    right: 0.625rem;
+    padding-inline: 0.375rem;
+    border: 1px solid var(--ap-hairline);
+    border-radius: 2px;
+    color: var(--ap-muted);
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+
+  @media (min-width: 64rem) {
+    .rv-toolbar {
+      grid-template-columns: 18rem 13rem auto;
+      justify-content: start;
+    }
+
+    .rv-search {
+      grid-column: auto;
+    }
+
+    .rv-search:has(:placeholder-shown:not(:focus)) kbd {
+      display: block;
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .rv-toolbar {
+      grid-template-columns: 16rem minmax(0, 1fr) auto;
+      column-gap: 1.75rem;
+      justify-content: stretch;
+    }
+  }
+
+  .rv-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--rv-control);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  :is(.rv-toggle, .rv-check, .rv-select-box) input {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    accent-color: var(--color-navy);
+    cursor: pointer;
+  }
 
   .rv-stages {
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.5rem;
+    column-gap: 1.25rem;
   }
 
   .rv-stages a {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    min-height: 2.5rem;
-    border-bottom: 3px solid transparent;
+    gap: 0.375rem;
+    min-height: 2.25rem;
+    border-bottom: 2px solid transparent;
     color: var(--ap-muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .rv-stages a:hover {
@@ -225,6 +360,22 @@
     border-color: var(--color-navy);
     color: var(--ap-ink);
     font-weight: 600;
+  }
+
+  .rv-list-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1rem;
+    min-height: 2.25rem;
+    margin-block: 0.5rem 0.25rem;
+  }
+
+  @media (max-width: 63.99rem) {
+    .rv-list-meta {
+      row-gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
   }
 
   /* One table for every width: each row is a grid, and phones stack its cells. */
@@ -240,29 +391,79 @@
   .rv-row {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.625rem 0.75rem;
-    padding-block: 0.875rem;
+    grid-template-columns: 2.75rem repeat(3, minmax(0, 1fr));
+    gap: 0.375rem 0.75rem;
+    padding-block: 0.75rem;
     border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-row:last-child {
+    border-bottom: 1px solid var(--ap-hairline);
   }
 
   .rv-row td {
     min-width: 0;
   }
 
-  .rv-row td:is([data-cell='name'], [data-cell='stage']) {
-    grid-column: 1 / -1;
-  }
-
-  /* A phone shows the date under the name, and only rounds that have scores. */
+  /* On a phone: the name and the day, and under them the stage and the scores. */
   @media (max-width: 63.99rem) {
-    .rv-row td:is([data-cell='submitted'], [data-empty='true']) {
+    .rv-row td[data-cell='select'] {
+      grid-row: 1 / 3;
+      margin: -0.75rem -0.5rem -0.75rem -0.75rem;
+    }
+
+    /* The day is over the end of the name's line, and the facts go under it. */
+    .rv-row td[data-cell='name'] {
+      grid-row: 1;
+      grid-column: 2 / -1;
+    }
+
+    .rv-row-link {
+      display: block;
+      padding-right: 4rem;
+    }
+
+    .rv-row:has(input:checked) {
+      box-shadow:
+        -0.5rem 0 rgb(197 160 89 / 0.2),
+        0.5rem 0 rgb(197 160 89 / 0.2);
+    }
+
+    .rv-row td[data-cell='submitted'] {
+      grid-row: 1;
+      grid-column: 4;
+      font-size: 0.875rem;
+      text-align: right;
+    }
+
+    .rv-row td[data-cell='stage'] {
+      grid-row: 2;
+      grid-column: 2;
+    }
+
+    .rv-row td[data-cell='email'] {
       display: none;
     }
   }
 
+  .rv-select-box {
+    /* Above the link that covers the row. */
+    position: relative;
+    z-index: 1;
+    display: grid;
+    width: 2.75rem;
+    height: 100%;
+    min-height: 2.75rem;
+    place-items: center;
+    cursor: pointer;
+  }
+
   .rv-row:hover {
     background: var(--ap-wash);
+  }
+
+  .rv-row:has(input:checked) {
+    background: rgb(197 160 89 / 0.2);
   }
 
   /* The whole row opens the applicant. */
@@ -274,8 +475,6 @@
 
   .rv-row-link:hover {
     text-decoration: underline;
-    text-decoration-color: var(--ap-gold);
-    text-decoration-thickness: 2px;
     text-underline-offset: 0.28em;
   }
 
@@ -307,24 +506,57 @@
     .rv-row {
       display: grid;
       grid-template-columns:
-        minmax(14rem, 2.4fr) minmax(6.5rem, 1fr) repeat(3, minmax(7rem, 1fr))
-        minmax(10rem, 1.5fr);
+        2.5rem minmax(14rem, 2.2fr) 5.5rem 6.5rem minmax(8rem, 1fr)
+        9.5rem;
       gap: 0 1.25rem;
       align-items: center;
-      padding: 0.5rem 0.75rem;
+      padding: 0 0.75rem 0 0;
+    }
+
+    .rv-row {
+      min-height: 3.25rem;
+      padding-block: 0.375rem;
     }
 
     .rv-head {
-      padding-block: 0;
+      font-size: 0.875rem;
+      font-weight: 600;
       text-align: left;
     }
 
-    .rv-row td:is([data-cell='name'], [data-cell='stage']) {
-      grid-column: auto;
+    .rv-head th {
+      font-weight: inherit;
+    }
+
+    .rv-row td[data-cell='select'] {
+      align-self: stretch;
+      margin-block: -0.375rem;
+    }
+
+    .rv-select-box {
+      width: 2.5rem;
+      min-height: 2.5rem;
     }
 
     .rv-row-label {
       display: none;
+    }
+  }
+
+  /* Where the email doesn't fit, a search still finds it. */
+  @media (max-width: 79.99rem) {
+    .rv-head [data-cell='email'],
+    .rv-row [data-cell='email'] {
+      display: none;
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .rv-head,
+    .rv-row {
+      grid-template-columns:
+        2.5rem minmax(15rem, 1.5fr) minmax(0, 1.2fr) 5.5rem 6.5rem
+        minmax(8rem, 0.8fr) 9.5rem;
     }
   }
 
@@ -333,96 +565,97 @@
     align-items: center;
     gap: 0.25rem;
     min-height: 2.5rem;
-    font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
   }
 
   .rv-sort:hover {
     text-decoration: underline;
-    text-decoration-color: var(--ap-gold);
-    text-decoration-thickness: 2px;
     text-underline-offset: 0.28em;
-  }
-
-  /* A gold dot marks what applicants haven't been shown yet. */
-  .rv-pending::before {
-    display: inline-block;
-    width: 0.5rem;
-    height: 0.5rem;
-    margin-right: 0.375rem;
-    border-radius: 999px;
-    background: var(--rv-mark);
-    content: '';
-    vertical-align: 0.05em;
-  }
-
-  .rv-notice {
-    padding: 0.75rem 1rem;
-    border-left: 3px solid var(--ap-gold);
-    background: var(--ap-wash);
-  }
-
-  .rv-notice[data-tone='bad'] {
-    border-left-color: var(--ap-error);
-    background: var(--ap-error-wash);
   }
 
   /* ─── Release and officers ─────────────────────────────────────────────── */
 
   .rv-check {
     display: flex;
+    align-items: center;
     gap: 0.75rem;
     min-height: 2.75rem;
-    padding-block: 0.5rem;
+    padding-block: 0.375rem;
     cursor: pointer;
   }
 
-  .rv-check input {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin-top: 0.1rem;
-    accent-color: var(--color-navy);
-    cursor: pointer;
+  li:has(> .rv-check):hover {
+    background: var(--ap-wash);
+    box-shadow:
+      -0.5rem 0 var(--ap-wash),
+      0.5rem 0 var(--ap-wash);
+  }
+
+  .rv-release-row {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+
+  @media (min-width: 48rem) {
+    .rv-release-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
+      column-gap: 1rem;
+      align-items: baseline;
+    }
   }
 
   .rv-message {
-    padding: 1rem 1.25rem;
+    align-self: start;
+    padding: 0.75rem 1rem;
     border: 1px solid var(--ap-hairline);
-    background: var(--ap-field);
-  }
-
-  .rv-release-bar {
-    position: sticky;
-    bottom: 0;
-    z-index: 10;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1.5rem;
-    margin-top: 2rem;
-    padding-block: 0.75rem;
-    border-top: 1px solid var(--color-navy);
-    background: var(--color-cream);
-  }
-
-  .rv-dialog {
-    width: min(32rem, calc(100vw - 2rem));
-    max-height: calc(100dvh - 2rem);
-    margin: auto;
-    padding: 1.5rem;
     border-radius: 2px;
-    background: var(--color-cream);
-    color: var(--color-navy);
-    font-size: 0.9375rem;
-    line-height: 1.5;
-    overflow-y: auto;
   }
 
-  .rv-dialog::backdrop {
-    background: rgb(10 20 40 / 0.6);
+  .rv-officers,
+  .rv-officers :is(thead, tbody) {
+    display: block;
+  }
+
+  .rv-officers thead {
+    display: none;
+  }
+
+  .rv-officers tr {
+    display: grid;
+    gap: 0.125rem 1.5rem;
+    padding-block: 0.5rem;
+    border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-officers tbody tr:last-child {
+    border-bottom: 1px solid var(--ap-hairline);
+  }
+
+  .rv-officers td {
+    min-width: 0;
+  }
+
+  @media (min-width: 64rem) {
+    .rv-officers thead {
+      display: block;
+      font-size: 0.875rem;
+      text-align: left;
+    }
+
+    .rv-officers thead tr {
+      border: 0;
+    }
+
+    .rv-officers th {
+      font-weight: 600;
+    }
+
+    .rv-officers tr {
+      grid-template-columns: minmax(0, 1.6fr) 6rem minmax(0, 1fr) 16rem;
+      align-items: center;
+    }
   }
 
   @media (forced-colors: active) {
@@ -430,7 +663,11 @@
       border: 3px solid Highlight;
     }
 
-    .rv-pending::before {
+    .rv-progress {
+      border: 1px solid CanvasText;
+    }
+
+    .rv-progress div {
       background: Highlight;
       forced-color-adjust: none;
     }

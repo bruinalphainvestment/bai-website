@@ -59,56 +59,42 @@ export function EmailNotice({
       try {
         const result = await resendAction();
         setRefreshes(0);
-        setMessage(
-          !result
-            ? 'No cycle is current, so nothing was sent.'
-            : result.requeued === 0
-              ? 'There was nothing left to send.'
-              : `Sending ${count(result.requeued, 'email')} now.`,
-        );
+        // The page says itself when emails are being sent.
+        if (!result) setMessage('No application cycle is current.');
+        else if (result.requeued === 0) setMessage('No emails to send.');
       } catch {
-        setMessage('That did not work. Check your connection and try again.');
+        setMessage(
+          'The emails couldn’t be sent. Check your connection and try again.',
+        );
       }
     });
   };
 
   return (
-    <div className="rv-notice mb-5 space-y-2" aria-live="polite">
-      {isWaiting ? (
-        <p>
-          {sending === 1 ? '1 email is' : `${sending} emails are`} on the way.
-          This page updates by itself.
-        </p>
-      ) : null}
+    <div className="rv-small mb-4" aria-live="polite">
+      {isWaiting ? <p>Sending {count(sending, 'email')}.</p> : null}
       {stuck > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p>
-            <strong>
-              {stuck === 1
-                ? '1 email to an applicant hasn’t gone out.'
-                : `${stuck} emails to applicants haven’t gone out.`}
-            </strong>{' '}
-            These say that an application arrived, or that there is news about
-            it. Applicants can still see both when they sign in.
-            {isEmailSetUp ? null : ' Email is not set up on this site yet.'}
-          </p>
-          {isEmailSetUp ? (
+        isEmailSetUp ? (
+          <p className="flex flex-wrap items-center gap-x-3">
+            {count(stuck, 'email')} not sent.
             <button
               type="button"
-              className="rv-button"
+              className="rv-link"
               disabled={isPending}
               onClick={resend}
             >
               {isPending ? 'Sending' : 'Send again'}
             </button>
-          ) : null}
-        </div>
+          </p>
+        ) : (
+          <p className="ap-muted">
+            Email is not set up. {count(stuck, 'email')} not sent.
+          </p>
+        )
       ) : null}
       {unknown.length > 0 ? (
         <p>
-          {unknown.length === 1
-            ? 'We can’t tell if an email to this applicant arrived, so “Send again” leaves it out. Open the applicant to decide: '
-            : 'We can’t tell if emails to these applicants arrived, so “Send again” leaves them out. Open each applicant to decide: '}
+          Delivery not confirmed:{' '}
           {unknown.map(({ id, name }, index) => (
             <span key={id}>
               {index > 0 ? ', ' : null}

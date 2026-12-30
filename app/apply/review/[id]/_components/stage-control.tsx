@@ -45,7 +45,7 @@ export function StageControl({
 
   return (
     <section aria-labelledby="stage-heading" className="rv-section">
-      <h2 id="stage-heading" className="ap-display rv-heading mb-2">
+      <h2 id="stage-heading" className="mb-1.5 font-semibold">
         <label htmlFor="stage">Stage</label>
       </h2>
       <select
@@ -62,31 +62,30 @@ export function StageControl({
           </option>
         ))}
       </select>
-      <div id="stage-visibility" aria-live="polite" className="mt-2">
+      <div id="stage-visibility" aria-live="polite" className="rv-small mt-2">
         {hasFailed ? (
           <p className="ap-error-text font-semibold">
-            The stage was not saved. Check your connection and choose it again.
+            The stage was not saved. Check your connection and select it again.
           </p>
         ) : null}
         {isPending ? (
           <p className="ap-muted">Saving</p>
         ) : stage === releasedStage ? (
-          <p>
-            The applicant sees this
-            {releasedAt ? `, released ${formatDayAndTime(releasedAt)}` : null}.
+          <p className="ap-muted">
+            Visible to the applicant
+            {releasedAt ? ` since ${formatDayAndTime(releasedAt)}` : null}.
           </p>
         ) : (
           <>
-            <p className="rv-pending">
-              <strong>The applicant can’t see this yet.</strong>{' '}
-              {releasedStage
-                ? `They still see “${labels[releasedStage]}”.`
-                : null}
-              {isAdmin ? null : ' An admin releases it.'}
-            </p>
+            <p>Not visible to the applicant until released.</p>
+            {releasedStage ? (
+              <p className="ap-muted">
+                The applicant sees “{labels[releasedStage]}”.
+              </p>
+            ) : null}
             {isAdmin && isCurrentCycle ? (
               <Link href="/review/release" className="rv-link">
-                Go to release
+                Go to Release
               </Link>
             ) : null}
           </>

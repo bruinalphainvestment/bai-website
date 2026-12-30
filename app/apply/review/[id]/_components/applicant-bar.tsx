@@ -2,49 +2,43 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link, { useLinkStatus } from 'next/link';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { queryToHash } from '../../_lib/list';
-import { freezeOrder, getOrder, subscribeToOrder } from '../../_lib/list-order';
-import { readSearchText, useSearchText } from '../../_lib/search-text';
+import { freezeOrder, getOrder } from '../../_lib/list-order';
+import { readSearchText } from '../../_lib/search-text';
 import { isShortcut } from '../../_lib/shortcuts';
+import { ShortcutsHelp } from './shortcuts-help';
+import { useListOrder, type ListPlace } from './use-list-order';
 
-/** Set by Previous and Next, so the page they open can say whose it is. */
 let shouldFocusName = false;
+
+/** For a link to another applicant, so the page it opens can say whose it is. */
+export function focusNameOnArrival(): void {
+  shouldFocusName = true;
+}
 
 /** The name, the way back, and the neighbors in the list the officer came from. */
 export function ApplicantBar({
-  id,
   name,
-  order,
-  filters,
+  facts,
+  place,
 }: {
-  id: string;
   name: string;
-  /**
-   * The list as it is now, whatever name was searched for: the server doesn't
-   * know. Empty when the applicant isn't in the current cycle.
-   */
-  order: string[];
-  /** The list's filters, as a query string. */
-  filters: string;
+  /** "Junior, Economics". Empty when the form marks no question for it. */
+  facts: string;
+  place: ListPlace;
 }) {
-  const search = filters + queryToHash(useSearchText());
+  const { id, order, filters } = place;
+  const { ids, search } = useListOrder(place);
+  const index = ids.indexOf(id);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const previousRef = useRef<HTMLAnchorElement>(null);
   const nextRef = useRef<HTMLAnchorElement>(null);
 
-  const frozen = useSyncExternalStore(
-    subscribeToOrder,
-    () => getOrder(search, id),
-    () => null,
-  );
-  const ids = frozen ?? order;
-  const index = ids.indexOf(id);
-
   // Opened by its address: from here on, the order is the one it has now.
   useEffect(() => {
-    // Not `frozen` and `search`, which know nothing yet right after a reload.
+    // Not `ids` and `search`, which know nothing yet right after a reload.
     const current = filters + queryToHash(readSearchText());
     if (order.length > 0 && !getOrder(current, id)) {
       freezeOrder({ search: current, ids: order });
@@ -80,13 +74,13 @@ export function ApplicantBar({
           <ArrowLeft size={20} aria-hidden />
         </LeavingIcon>
       </Link>
-      <h1
-        ref={nameRef}
-        tabIndex={-1}
-        className="ap-display rv-bar-name min-w-0 flex-1"
-      >
-        {name}
-      </h1>
+      <div className="rv-bar-title">
+        <h1 ref={nameRef} tabIndex={-1} className="ap-display rv-bar-name">
+          {name}
+        </h1>
+        {/* Without room for them here, the answers start with them. */}
+        {facts ? <p className="rv-bar-facts ap-muted">{facts}</p> : null}
+      </div>
       {index >= 0 ? (
         <nav
           aria-label="Applicants in this list"
@@ -115,6 +109,7 @@ export function ApplicantBar({
           </Neighbor>
         </nav>
       ) : null}
+      <ShortcutsHelp />
     </div>
   );
 }
@@ -145,9 +140,7 @@ function Neighbor({
       aria-keyshortcuts={shortcut}
       title={`${label} (${shortcut})`}
       className={className}
-      onNavigate={() => {
-        shouldFocusName = true;
-      }}
+      onNavigate={focusNameOnArrival}
     >
       <LeavingIcon>{children}</LeavingIcon>
     </Link>
@@ -163,8 +156,8 @@ function Neighbor({
   );
 }
 
-/** Fades the arrow while its page loads, so a click never feels lost. */
-function LeavingIcon({ children }: { children: React.ReactNode }) {
+/** Fades what is in a link while its page loads, so a click never feels lost. */
+export function LeavingIcon({ children }: { children: React.ReactNode }) {
   const { pending } = useLinkStatus();
   return <span className={pending ? 'opacity-40' : undefined}>{children}</span>;
 }

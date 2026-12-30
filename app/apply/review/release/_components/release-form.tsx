@@ -2,19 +2,19 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 
-import { count, people } from '@/lib/portal/format';
+import { count } from '@/lib/portal/format';
 import type { Stage } from '@/lib/portal/types';
 
 import { releaseAction } from '../../actions';
 import {
   GroupPicker,
+  type Applicant,
   type Group,
-  type Person,
   type Picks,
 } from './group-picker';
 import { OutcomeReport, type Outcome } from './outcome-report';
 
-/** Pick, read who gets what, confirm. Nothing is picked for you: it can't be undone. */
+/** Select, read who gets what, confirm. Nothing starts out selected: it can't be undone. */
 export function ReleaseForm({
   groups,
   isEmailSetUp,
@@ -23,7 +23,7 @@ export function ReleaseForm({
   isEmailSetUp: boolean;
 }) {
   const [picks, setPicks] = useState<Picks>(new Map());
-  /** Names of people whose stage changed after they were picked. */
+  /** Names of applicants whose stage changed after they were selected. */
   const [dropped, setDropped] = useState<string[]>([]);
   /** What the dialog shows is what is sent, whatever the page does behind it. */
   const [confirming, setConfirming] = useState<Group[]>([]);
@@ -37,11 +37,11 @@ export function ReleaseForm({
     if (outcome) outcomeRef.current?.focus();
   }, [outcome]);
 
-  // A pick is a person and a decision. When the page updates and the decision
-  // is another one, the pick doesn't carry over.
+  // A pick is an applicant and a decision. When the page updates and the
+  // decision is another one, the pick doesn't carry over.
   const stageNow = new Map(
-    groups.flatMap(({ stage, people: waiting }) =>
-      waiting.map(({ id }) => [id, stage] as const),
+    groups.flatMap(({ stage, applicants }) =>
+      applicants.map(({ id }) => [id, stage] as const),
     ),
   );
   const stale = [...picks].filter(
@@ -53,7 +53,7 @@ export function ReleaseForm({
     setDropped([...dropped, ...stale.map(([, { name }]) => name)]);
   }
 
-  const pick = (stage: Stage, picked: Person[], isPicked: boolean) => {
+  const pick = (stage: Stage, picked: Applicant[], isPicked: boolean) => {
     const next = new Map(picks);
     for (const { id, name } of picked) {
       if (isPicked) next.set(id, { stage, name });
@@ -68,13 +68,16 @@ export function ReleaseForm({
       groups
         .map((group) => ({
           ...group,
-          people: group.people.filter(({ id }) => picks.has(id)),
+          applicants: group.applicants.filter(({ id }) => picks.has(id)),
         }))
-        .filter((group) => group.people.length > 0),
+        .filter((group) => group.applicants.length > 0),
     );
     dialogRef.current?.showModal();
   };
-  const total = confirming.reduce((sum, group) => sum + group.people.length, 0);
+  const total = confirming.reduce(
+    (sum, { applicants }) => sum + applicants.length,
+    0,
+  );
 
   const release = () => {
     setError(null);
@@ -83,14 +86,16 @@ export function ReleaseForm({
     startTransition(async () => {
       try {
         const result = await releaseAction(
-          confirming.flatMap(({ stage, people: ready }) =>
-            ready.map(({ id }) => ({ applicationId: id, stage })),
+          confirming.flatMap(({ stage, applicants }) =>
+            applicants.map(({ id }) => ({ applicationId: id, stage })),
           ),
         );
         dialogRef.current?.close();
         if (!result) {
           setPicks(picks);
-          setError('Nothing was released: no application cycle is current.');
+          setError(
+            'No decisions were released. No application cycle is current.',
+          );
           return;
         }
         setOutcome({ result, groups: confirming });
@@ -98,7 +103,7 @@ export function ReleaseForm({
         dialogRef.current?.close();
         setPicks(picks);
         setError(
-          'We could not confirm the release. Reload this page to see who is still waiting before you try again.',
+          'The release could not be confirmed. Reload the page before trying again.',
         );
       }
     });
@@ -119,16 +124,14 @@ export function ReleaseForm({
 
       {dropped.length > 0 ? (
         <p role="alert" className="rv-notice mb-6 wrap-anywhere">
-          <strong>No longer picked: {dropped.join(', ')}.</strong> Someone moved
-          or released them after you picked them. If they are still in the list,
-          check their new stage before you pick them again.
+          No longer selected: {dropped.join(', ')}. The stage changed after you
+          selected {dropped.length === 1 ? 'this applicant' : 'them'}.
         </p>
       ) : null}
 
       {groups.length === 0 ? (
         <p className="border-t border-(--ap-hairline) py-10">
-          {outcome ? 'Nobody else is waiting.' : 'Nothing is waiting.'} When you
-          move an applicant to another stage, they show here.
+          No decisions are waiting to be released.
         </p>
       ) : (
         <>
@@ -144,11 +147,9 @@ export function ReleaseForm({
               />
             ))}
           </div>
-          <div className="rv-release-bar">
-            <p role="status">
-              {picks.size === 0
-                ? 'Pick who to release.'
-                : `${people(picks.size)} picked.`}
+          <div className="rv-action-bar">
+            <p role="status" className="tabular-nums">
+              {picks.size === 0 ? 'None selected' : `${picks.size} selected`}
             </p>
             <button
               type="button"
@@ -170,27 +171,24 @@ export function ReleaseForm({
         onCancel={(event) => isPending && event.preventDefault()}
       >
         <h2 id="release-title" className="ap-display rv-heading">
-          {isEmailSetUp
-            ? `Release to ${people(total)} and email them?`
-            : `Release to ${people(total)}?`}
+          Release {count(total, 'decision')}?
         </h2>
         <ul className="mt-3 space-y-3">
-          {confirming.map(({ stage, copy, people: ready }) => (
+          {confirming.map(({ stage, copy, applicants }) => (
             <li key={stage}>
               <strong>
-                {people(ready.length)} {ready.length === 1 ? 'sees' : 'see'} “
-                {copy.label}”
+                {copy.label}: {count(applicants.length, 'applicant')}
               </strong>
               <span className="ap-muted block wrap-anywhere">
-                {ready.map(({ name }) => name).join(', ')}
+                {applicants.map(({ name }) => name).join(', ')}
               </span>
             </li>
           ))}
         </ul>
         <p className="mt-4">
           {isEmailSetUp
-            ? 'The emails go out right away and can’t be taken back.'
-            : 'They can see it right away, so it can’t be taken back. No email goes out.'}
+            ? 'Applicants are emailed immediately. This cannot be undone.'
+            : 'Applicants can see the decision immediately. This cannot be undone.'}
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button

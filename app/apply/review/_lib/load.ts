@@ -4,11 +4,16 @@ import type { OfficerViewer } from '@/lib/portal/access';
 import {
   getApplication,
   listApplications,
+  listFacts,
   type ApplicationDetail,
 } from '@/lib/portal/data/applicants';
 import type { MyReview } from '@/lib/portal/data/review';
 import { recordOf } from '@/lib/portal/record';
-import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
+import {
+  REVIEW_ROUNDS,
+  type FormSection,
+  type ReviewRound,
+} from '@/lib/portal/types';
 
 import { describeHistory, type HistoryEntry } from './history';
 import type { ListItem, RoundView } from './list';
@@ -18,16 +23,23 @@ import type { ListItem, RoundView } from './list';
  * gave, so a hidden score, average or note is dropped here, on the server.
  */
 
-/** Every submitted application of a cycle. Only an admin may ask for all averages. */
+/**
+ * Every submitted application of a cycle. Only an admin may ask for all averages.
+ * With the cycle's `sections`, each has the answers those mark for the list.
+ */
 export async function loadList(
   viewer: OfficerViewer,
   cycleId: string,
-  options: { showAverages: boolean },
+  options: { showAverages: boolean; sections?: FormSection[] },
 ): Promise<ListItem[]> {
   const showAll = options.showAverages && viewer.officer === 'admin';
-  const items = await listApplications(viewer, cycleId);
+  const [items, facts] = await Promise.all([
+    listApplications(viewer, cycleId),
+    listFacts(viewer, cycleId, options.sections ?? []),
+  ]);
   return items.map((item) => ({
     ...item,
+    facts: (facts.get(item.id) ?? []).map(({ value }) => value).join(', '),
     rounds: recordOf(REVIEW_ROUNDS, (round): RoundView => {
       const { scores, average, myScore } = item.rounds[round];
       const isHidden = scores > 0 && myScore === null && !showAll;

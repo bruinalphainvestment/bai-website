@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { getDb } from '../db';
@@ -14,7 +14,7 @@ import {
   type Viewer,
 } from '../types';
 import { reviewable, type Review } from './applicants';
-import { isId, recordEvent, requireRole } from './shared';
+import { isId, recordEvent, recordEvents, requireRole } from './shared';
 
 /** What every officer writes: their own scores and notes, and an applicant's stage. */
 
@@ -192,4 +192,91 @@ export async function setStage(
     });
     return true;
   });
+}
+
+export type MoveResult = {
+  /** In the new stage now, also when someone else had just moved them there. */
+  moved: string[];
+  skipped: {
+    applicationId: string;
+    /** `changed`: another officer moved it since. `missing`: as for `setStage`. */
+    reason: 'missing' | 'changed';
+  }[];
+};
+
+/**
+ * `setStage` for several applications of one cycle. One whose stage isn't the one
+ * the officer saw is left alone and returned.
+ */
+export async function setStages(
+  viewer: Viewer,
+  cycleId: string,
+  /** `stage` is the one the officer saw. */
+  items: { applicationId: string; stage: Stage }[],
+  to: Stage,
+): Promise<MoveResult> {
+  requireRole(viewer, 'officer');
+  const seen = new Map(
+    items.map(({ applicationId, stage }) => [applicationId, stage]),
+  );
+  const ids = [...seen.keys()].filter(isId);
+  const result: MoveResult = { moved: [], skipped: [] };
+
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const rows =
+      ids.length === 0
+        ? []
+        : await tx
+            .select({
+              id: portalApplication.id,
+              stage: portalApplication.stage,
+            })
+            .from(portalApplication)
+            .where(
+              and(
+                reviewable(viewer),
+                eq(portalApplication.cycleId, cycleId),
+                inArray(portalApplication.id, ids),
+              ),
+            )
+            // As in `releaseStages`, so that the two can't deadlock.
+            .orderBy(asc(portalApplication.id))
+            .for('update');
+    const rowsById = new Map(rows.map((row) => [row.id, row]));
+    const moving: typeof rows = [];
+
+    for (const [applicationId, stage] of seen) {
+      const row = rowsById.get(applicationId.toLowerCase());
+      if (!row) {
+        result.skipped.push({ applicationId, reason: 'missing' });
+      } else if (row.stage !== to && row.stage !== stage) {
+        result.skipped.push({ applicationId, reason: 'changed' });
+      } else {
+        result.moved.push(applicationId);
+        if (row.stage !== to) moving.push(row);
+      }
+    }
+    if (moving.length === 0) return;
+
+    await tx
+      .update(portalApplication)
+      .set({ stage: to })
+      .where(
+        inArray(
+          portalApplication.id,
+          moving.map(({ id }) => id),
+        ),
+      );
+    await recordEvents(
+      tx,
+      moving.map((row) => ({
+        applicationId: row.id,
+        actor: viewer.email,
+        type: 'stage',
+        data: { from: row.stage, to },
+      })),
+    );
+  });
+  return result;
 }

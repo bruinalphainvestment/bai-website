@@ -79,10 +79,6 @@ export function count(
   return `${amount} ${amount === 1 ? singular : plural}`;
 }
 
-export function people(amount: number): string {
-  return count(amount, 'person', 'people');
-}
-
 export function formatAverage(average: number): string {
   return average.toFixed(1);
 }

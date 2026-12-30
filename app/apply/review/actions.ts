@@ -17,7 +17,7 @@ import {
   retryEmail,
   type ReleaseResult,
 } from '@/lib/portal/data/release';
-import { setStage } from '@/lib/portal/data/review';
+import { setStage, setStages, type MoveResult } from '@/lib/portal/data/review';
 import { ForbiddenError } from '@/lib/portal/data/shared';
 import type { EmailStatus } from '@/lib/portal/db/schema';
 import { loadCurrentCycle } from '@/lib/portal/form/current';
@@ -46,17 +46,40 @@ export async function setStageAction(
   return isSaved;
 }
 
+/** Applications, each with the stage the officer saw. */
+const applicationsSchema = z.array(stageSchema).min(1).max(2000);
+
+const moveSchema = z.object({
+  /** Whose page asks. Someone else may have signed in since. */
+  account: z.string(),
+  applications: applicationsSchema,
+  to: z.enum(STAGES),
+});
+
+/** Null, with nothing moved, when the input or the account is wrong or no cycle is current. */
+export async function moveApplicantsAction(
+  input: z.input<typeof moveSchema>,
+): Promise<MoveResult | null> {
+  const viewer = await requireOfficer();
+  const parsed = moveSchema.safeParse(input);
+  if (!parsed.success || parsed.data.account !== viewer.userId) return null;
+  const cycle = await loadCurrentCycle();
+  if (!cycle) return null;
+  const { applications, to } = parsed.data;
+  const result = await setStages(viewer, cycle.id, applications, to);
+  refresh();
+  return result;
+}
+
 // Each action that sends emails reads the cycle again (`fresh: true`): an email
 // can't be taken back once it says the old words.
 
-const releaseSchema = z.array(stageSchema).min(1).max(2000);
-
 /** Null when the input is wrong or no cycle is current. */
 export async function releaseAction(
-  input: z.input<typeof releaseSchema>,
+  input: z.input<typeof applicationsSchema>,
 ): Promise<ReleaseResult | null> {
   const viewer = await requireAdmin();
-  const parsed = releaseSchema.safeParse(input);
+  const parsed = applicationsSchema.safeParse(input);
   if (!parsed.success) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
   if (!cycle) return null;

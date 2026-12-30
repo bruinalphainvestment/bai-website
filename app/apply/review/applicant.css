@@ -1,5 +1,33 @@
 /* One applicant: the bar, the resume, the answers and the review. */
+
+/*
+ * Where answers and review share one column, with a switch between them: below
+ * 64rem, and also below 80rem while the resume takes up a column.
+ */
+@custom-variant narrow {
+  @media (width < 64rem) {
+    @slot;
+  }
+  @media (width < 80rem) {
+    &:where([data-pane], [data-pane] *) {
+      @slot;
+    }
+  }
+}
+
 @layer components {
+  /* The bar leads back to the list, and the list to the other pages. */
+  .apply:has(.rv-bar) .rv-nav {
+    display: none;
+  }
+
+  /* What has the focus must not end up under the bar, or under the scores. */
+  html:has(.rv-bar) {
+    scroll-padding-block: 4.5rem 6.5rem;
+  }
+
+  /* ─── The bar ──────────────────────────────────────────────────────────── */
+
   .rv-bar {
     position: sticky;
     top: 0;
@@ -14,28 +42,98 @@
     background: var(--color-cream);
   }
 
+  .rv-bar-title {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 0.875rem;
+    min-width: 0;
+  }
+
   .rv-bar-name {
+    display: -webkit-box;
     overflow: hidden;
-    font-size: clamp(1.125rem, 1rem + 0.7vw, 1.5rem);
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: 1.0625rem;
+    line-height: 1.2;
+    text-wrap: wrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .rv-bar-facts {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .rv-bar-name {
+      display: block;
+      flex-shrink: 0;
+      max-width: 60%;
+      font-size: 1.5rem;
+      line-height: 1.3;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rv-bar-facts {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  /* ─── The columns ──────────────────────────────────────────────────────── */
+
+  @media (min-width: 64rem) {
+    .rv-work {
+      display: grid;
+      grid-template-columns: minmax(0, 42rem) 21rem;
+      justify-content: center;
+      column-gap: clamp(2rem, 5vw, 5rem);
+    }
+
+    .rv-work[data-pane] {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      column-gap: 2rem;
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .rv-work[data-pane] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 20rem;
+    }
+  }
+
+  .rv-main {
+    display: contents;
+
+    @variant narrow {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: calc(100dvh - var(--rv-bar));
+    }
   }
 
   .rv-tabs {
-    position: sticky;
-    top: var(--rv-bar);
-    z-index: 10;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    border-bottom: 1px solid var(--ap-hairline);
-    background: var(--color-cream);
+    display: none;
+
+    @variant narrow {
+      position: sticky;
+      top: var(--rv-bar);
+      z-index: 10;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--ap-hairline);
+      background: var(--color-cream);
+    }
   }
 
   .rv-tabs button {
     min-height: 2.75rem;
     padding: 0.25rem 0.5rem;
-    border-bottom: 3px solid transparent;
+    border-bottom: 2px solid transparent;
     color: var(--ap-muted);
     cursor: pointer;
   }
@@ -50,13 +148,21 @@
     outline-offset: -3px;
   }
 
+  .rv-work[data-tab='review'] .rv-reading,
+  .rv-work[data-tab='answers'] .rv-review-part {
+    @variant narrow {
+      display: none;
+    }
+  }
+
   .rv-resume {
     position: sticky;
-    top: calc(var(--rv-bar) + 1rem);
+    top: var(--rv-bar);
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - var(--rv-bar) - 2rem);
+    height: calc(100dvh - var(--rv-bar));
     min-height: 24rem;
+    padding-block: 0.25rem 1rem;
   }
 
   .rv-resume iframe {
@@ -66,77 +172,215 @@
     background: #fff;
   }
 
-  .rv-rail {
-    padding-block: 1rem;
+  .rv-reading {
+    min-width: 0;
+    padding-block: 0.875rem 3rem;
   }
 
   /* Next to the answers, the review stays in view and scrolls by itself. */
-  @media (min-width: 64rem) {
-    .rv-rail-lg {
-      position: sticky;
-      top: var(--rv-bar);
-      max-height: calc(100dvh - var(--rv-bar));
-      /* Room for focus outlines, which the scrolling would cut off. */
-      margin-inline: -0.5rem;
-      padding-inline: 0.5rem;
-      overflow-y: auto;
+  .rv-rail {
+    position: sticky;
+    top: var(--rv-bar);
+    max-height: calc(100dvh - var(--rv-bar));
+    align-self: start;
+    /* Room for focus outlines, which the scrolling would cut off. */
+    margin-inline: -0.5rem;
+    padding: 1rem 0.5rem 2rem;
+    overflow-y: auto;
+
+    @variant narrow {
+      display: contents;
     }
   }
 
-  @media (min-width: 80rem) {
-    .rv-rail-xl {
-      position: sticky;
-      top: var(--rv-bar);
-      max-height: calc(100dvh - var(--rv-bar));
-      margin-inline: -0.5rem;
-      padding-inline: 0.5rem;
-      overflow-y: auto;
+  .rv-review {
+    @variant narrow {
+      display: contents;
     }
   }
 
-  .rv-section + .rv-section {
-    margin-top: 1.5rem;
-    padding-top: 1.25rem;
+  /* The switch says it already. */
+  .rv-review h2 {
+    @variant narrow {
+      display: none;
+    }
+  }
+
+  .rv-rail-more {
+    @variant narrow {
+      padding-bottom: 2rem;
+    }
+  }
+
+  .rv-section {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
     border-top: 1px solid var(--ap-hairline);
   }
 
-  .rv-answer {
-    padding-block: 0.625rem;
-    border-top: 1px solid var(--ap-hairline);
-  }
+  /* ─── Links and quiet buttons ──────────────────────────────────────────── */
 
-  .rv-answer dt {
-    color: var(--ap-muted);
-    font-size: 0.875rem;
-    line-height: 1.45;
-    overflow-wrap: break-word;
-  }
-
-  .rv-answer dd {
-    max-width: 68ch;
-    margin-top: 0.125rem;
-    font-size: 1rem;
-    line-height: 1.6;
+  .rv-plain {
+    text-decoration: underline;
+    text-decoration-color: var(--ap-hairline);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
     overflow-wrap: anywhere;
   }
 
-  /* A short answer sits beside its question when there is room. */
+  .rv-plain:is(:hover, :focus-visible) {
+    text-decoration-color: currentColor;
+  }
+
+  .rv-tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: var(--rv-control);
+    color: var(--ap-muted);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .rv-tool:hover {
+    color: var(--ap-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  /* ─── What the applicant sent ──────────────────────────────────────────── */
+
+  .rv-contact ul {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.25rem;
+  }
+
+  .rv-contact li {
+    padding-block: 0.25rem;
+  }
+
+  /* A finger needs more room than a pointer. */
+  @media (max-width: 63.99rem) {
+    .rv-contact li:has(a) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 0.375rem;
+      min-height: 2.75rem;
+      padding-block: 0;
+    }
+
+    .rv-contact a {
+      padding-block: 0.625rem;
+    }
+  }
+
+  /* The pane has its name and its link. */
+  @media (min-width: 64rem) {
+    .rv-work[data-pane] .rv-contact [data-in-pane] {
+      display: none;
+    }
+  }
+
   .rv-answers {
     container-type: inline-size;
   }
 
+  .rv-answers > * {
+    margin-top: 1.75rem;
+  }
+
+  .rv-short {
+    margin-top: 0.625rem;
+  }
+
+  .rv-short > div {
+    padding-block: 0.4375rem;
+    border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-short dt {
+    color: var(--ap-muted);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .rv-short dd {
+    overflow-wrap: anywhere;
+  }
+
+  .rv-ranking {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    counter-reset: rank;
+  }
+
+  .rv-ranking li {
+    counter-increment: rank;
+  }
+
+  .rv-ranking li::before {
+    color: var(--ap-muted);
+    content: counter(rank) '. ';
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rv-long {
+    max-width: 34rem;
+    margin-top: 1.5rem;
+  }
+
+  .rv-long h3 {
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: break-word;
+  }
+
+  .rv-prose {
+    margin-block: 0.375rem;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    text-wrap: pretty;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .rv-unanswered {
+    display: flex;
+    gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-unanswered p {
+    flex: none;
+  }
+
   @container (min-width: 25rem) {
-    .rv-answer[data-short='true'] {
+    .rv-short > div {
       display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: 1.5rem;
       align-items: baseline;
     }
+  }
 
-    .rv-answer[data-short='true'] dd {
-      margin-top: 0;
+  @container (min-width: 36rem) {
+    .rv-long {
+      max-width: 37rem;
+    }
+
+    .rv-prose {
+      font-size: 1.125rem;
     }
   }
+
+  /* ─── The review ───────────────────────────────────────────────────────── */
 
   .rv-rounds {
     display: grid;
@@ -148,7 +392,7 @@
   .rv-rounds button {
     min-height: 2.75rem;
     margin-bottom: -1px;
-    border-bottom: 3px solid transparent;
+    border-bottom: 2px solid transparent;
     color: var(--ap-muted);
     cursor: pointer;
   }
@@ -176,6 +420,42 @@
 
   .rv-rounds button[data-attention='unsaved']::after {
     background: var(--ap-error);
+  }
+
+  .rv-score-bar {
+    margin-top: 0.875rem;
+
+    /* Last on the screen, though the keyboard gets to it before the notes. */
+    @variant narrow {
+      position: sticky;
+      bottom: 0;
+      z-index: 10;
+      display: flex;
+      order: 1;
+      align-items: flex-end;
+      gap: 0.75rem;
+      margin-top: auto;
+      padding-block: 0.375rem max(0.625rem, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--color-navy);
+      background: var(--color-cream);
+    }
+  }
+
+  .rv-score-bar fieldset {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .rv-score-bar-next {
+    display: none;
+
+    @variant narrow {
+      display: flex;
+    }
+  }
+
+  .rv-score-bar-next .rv-button {
+    min-height: 2.75rem;
   }
 
   .rv-scores {
@@ -222,8 +502,8 @@
 
   textarea.rv-input {
     display: block;
-    min-height: 10rem;
-    max-height: 24rem;
+    min-height: 8rem;
+    max-height: min(24rem, 40dvh);
     padding-block: 0.625rem;
     line-height: 1.55;
     field-sizing: content;
@@ -234,6 +514,46 @@
     color: var(--ap-error);
     font-weight: 600;
   }
+
+  .rv-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-top: 0.5rem;
+  }
+
+  /* The score bar has it here. */
+  .rv-next .rv-button {
+    @variant narrow {
+      display: none;
+    }
+  }
+
+  .rv-activity summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: var(--rv-control);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .rv-activity summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .rv-activity summary svg {
+    margin-left: auto;
+    color: var(--ap-muted);
+    transition: transform 200ms;
+  }
+
+  .rv-activity[open] summary svg {
+    transform: rotate(180deg);
+  }
+
+  /* ─── The keys ─────────────────────────────────────────────────────────── */
 
   .rv-key {
     display: inline-block;
@@ -246,5 +566,27 @@
     font-size: 0.8125rem;
     line-height: 1.35rem;
     text-align: center;
+  }
+
+  .rv-button-primary .rv-key {
+    border-color: rgb(250 247 242 / 0.4);
+    background: transparent;
+    font-weight: 400;
+  }
+
+  .rv-shortcuts {
+    max-width: 22rem;
+  }
+
+  .rv-shortcuts dl {
+    margin-top: 0.75rem;
+  }
+
+  .rv-shortcuts dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.4375rem;
+    border-top: 1px solid var(--ap-hairline);
   }
 }

@@ -23,12 +23,12 @@ import {
 } from '../db/testing';
 
 import type { Cycle, Viewer } from '../types';
-import { getApplication, listApplications } from './applicants';
+import { getApplication, listApplications, listFacts } from './applicants';
 import { getMine, getOrCreateDraft, saveDraft, submit } from './applications';
 import { exportApplications } from './export';
 import { getReadableFile, uploadFile } from './files';
 import { releaseStages, resendUndelivered, retryEmail } from './release';
-import { saveReview, setStage } from './review';
+import { saveReview, setStage, setStages } from './review';
 
 vi.mock('../files/store', async () => ({
   getStore: (await import('../db/testing')).memoryStore,
@@ -190,13 +190,57 @@ describe('reading', () => {
         ({ id }) => id,
       );
     };
-    expect(await ids({ sort: 'application' })).toEqual([bob.id, ann.id]);
-    expect(await ids({ todo: 'application' })).toEqual([ann.id]);
+    expect(await ids({ sort: 'average' })).toEqual([bob.id, ann.id]);
+    expect(await ids({ sort: 'myScore' })).toEqual([bob.id, ann.id]);
+    expect(await ids({ unscored: true })).toEqual([ann.id]);
     expect(await ids({}, '0%')).toEqual([ann.id]);
     expect(await ids({}, '%')).toEqual([ann.id]);
     await setStage(reviewer, bob.id, 'coffeeChat');
     expect(await ids({ stage: 'coffeeChat' })).toEqual([bob.id]);
     expect(await ids({ sort: 'name' })).toEqual([ann.id, bob.id]);
+    // His next round has no score yet.
+    expect(await ids({ unscored: true, sort: 'name' })).toEqual([
+      ann.id,
+      bob.id,
+    ]);
+  });
+
+  it('lists the marked answers that were submitted, and no others', async () => {
+    const cycle = makeCycle({
+      sections: [
+        {
+          key: 'about',
+          title: 'About you',
+          description: null,
+          questions: [
+            question('year', { showInList: true }),
+            question('why'),
+            question('majors', { type: 'multiChoice', showInList: true }),
+          ],
+        },
+      ],
+    });
+    const applicant = await makeViewer(db);
+    await getOrCreateDraft(applicant, cycle);
+    const answers = { year: 'Junior', why: 'secret essay' };
+    await submit(applicant, cycle, { answers, version: 0 });
+    await saveDraft(applicant, cycle, {
+      answers: { ...answers, year: 'Only a draft' },
+      version: 1,
+    });
+
+    const load = (sections?: Cycle['sections']) =>
+      loadList(reviewer as OfficerViewer, cycle.id, {
+        showAverages: false,
+        sections,
+      });
+    const [item] = await load(cycle.sections);
+    expect(item?.facts).toBe('Junior');
+    expect(JSON.stringify(item)).not.toContain('secret essay');
+    expect((await load())[0]?.facts).toBe('');
+    // To an officer who applied, not even the facts are there.
+    const own = { ...applicant, officer: 'reviewer' as const };
+    expect(await listFacts(own, cycle.id, cycle.sections)).toEqual(new Map());
   });
 
   it('refuses scores outside 1 to 5 and unknown stages', async () => {
@@ -223,6 +267,13 @@ describe('roles', () => {
       listApplications(applicant, cycle.id),
       getApplication(applicant, id),
       setStage(applicant, id, 'accepted'),
+      setStages(
+        applicant,
+        cycle.id,
+        [{ applicationId: id, stage: 'applied' }],
+        'accepted',
+      ),
+      listFacts(applicant, cycle.id, cycle.sections),
       saveReview(applicant, fromOnePage({ ...review, round: 'application' })),
       exportApplications(applicant, cycle.id),
       releaseStages(applicant, cycle, []),
@@ -244,6 +295,100 @@ describe('roles', () => {
     await expect(retryEmail(reviewer, cycle, id)).rejects.toThrow(
       'Not allowed',
     );
+  });
+});
+
+describe('moving several applicants', () => {
+  const stageOf = async (id: string) =>
+    (await getApplication(admin, id))?.stage;
+  const movesOf = async (id: string) =>
+    ((await getApplication(admin, id))?.events ?? [])
+      .filter(({ type }) => type === 'stage')
+      .map(({ actor, data }) => ({ actor, data }));
+
+  it('moves them as one move each would, and tells no applicant', async () => {
+    const cycle = makeCycle();
+    const ann = await submitted(cycle, 'Ann');
+    const bob = await submitted(cycle, 'Bob');
+    await setStage(admin, bob.id, 'coffeeChat');
+    const mail = stubMail(accepted);
+
+    expect(
+      await setStages(
+        reviewer,
+        cycle.id,
+        [
+          { applicationId: ann.id, stage: 'applied' },
+          { applicationId: bob.id, stage: 'coffeeChat' },
+        ],
+        'finalRound',
+      ),
+    ).toEqual({ moved: [ann.id, bob.id], skipped: [] });
+
+    expect(await movesOf(ann.id)).toEqual([
+      { actor: reviewer.email, data: { from: 'applied', to: 'finalRound' } },
+    ]);
+    expect((await movesOf(bob.id))[0]).toEqual({
+      actor: reviewer.email,
+      data: { from: 'coffeeChat', to: 'finalRound' },
+    });
+    expect((await getMine(ann.applicant, cycle.id))?.releasedStage).toBe(
+      'applied',
+    );
+    expect(mail.sent()).toEqual([]);
+    expect((await emailsOf(ann.id)).map(({ kind }) => kind)).toEqual([
+      'received',
+    ]);
+  });
+
+  it('leaves alone what the officer may not move or did not see', async () => {
+    const cycle = makeCycle();
+    const own = await makeViewer(db, 'reviewer');
+    const ownDraft = await getOrCreateDraft(own, cycle);
+    await submit(own, cycle, { answers: { why: 'own' }, version: 0 });
+    const ownId = ownDraft?.id ?? '';
+    const unsubmitted =
+      (await getOrCreateDraft(await makeViewer(db), cycle))?.id ?? '';
+    const elsewhere = await submitted(makeCycle());
+    const changed = await submitted(cycle);
+    await setStage(admin, changed.id, 'rejected');
+    const already = await submitted(cycle);
+    await setStage(admin, already.id, 'coffeeChat');
+
+    const ids = [
+      ownId,
+      unsubmitted,
+      elsewhere.id,
+      'nonsense',
+      changed.id,
+      already.id,
+    ];
+    expect(
+      await setStages(
+        own,
+        cycle.id,
+        ids.map((applicationId) => ({ applicationId, stage: 'applied' })),
+        'coffeeChat',
+      ),
+    ).toEqual({
+      moved: [already.id],
+      skipped: [
+        { applicationId: ownId, reason: 'missing' },
+        { applicationId: unsubmitted, reason: 'missing' },
+        { applicationId: elsewhere.id, reason: 'missing' },
+        { applicationId: 'nonsense', reason: 'missing' },
+        { applicationId: changed.id, reason: 'changed' },
+      ],
+    });
+    expect(await stageOf(ownId)).toBe('applied');
+    expect(await stageOf(elsewhere.id)).toBe('applied');
+    expect(await stageOf(changed.id)).toBe('rejected');
+    // It was there already, so nothing is added to its history.
+    expect(await movesOf(already.id)).toHaveLength(1);
+    expect(await setStages(own, cycle.id, [], 'accepted')).toEqual({
+      moved: [],
+      skipped: [],
+    });
   });
 });
 

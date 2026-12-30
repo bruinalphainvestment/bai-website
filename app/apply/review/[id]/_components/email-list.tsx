@@ -11,11 +11,11 @@ import { retryEmailAction, type RetryResult } from '../../actions';
 type Email = ApplicationDetail['emails'][number];
 
 const RESULTS: Record<RetryResult, string> = {
-  sent: 'Sent.',
-  skipped: 'Not sent: email is not set up on this site yet.',
-  wait: 'Not sent: the mail service is busy. Try again in a minute.',
-  notSent: 'It did not go through. Try again in a few minutes.',
-  nothingToDo: 'Nothing was sent. It has gone out already, or is on its way.',
+  sent: 'Email sent.',
+  skipped: 'Not sent. Email is not set up.',
+  wait: 'The mail service is busy. Try again in a minute.',
+  notSent: 'The email was not sent. Try again in a few minutes.',
+  nothingToDo: 'This email was already sent or is being sent.',
 };
 
 function describe({ status, sentAt }: Email): string {
@@ -24,21 +24,21 @@ function describe({ status, sentAt }: Email): string {
       return sentAt ? `Sent ${formatDayAndTime(sentAt)}` : 'Sent';
     case 'queued':
     case 'sending':
-      return 'On its way. Reload in a minute to check.';
+      return 'Sending';
     case 'failed':
       // Refused by the mail service, or never tried.
-      return 'It did not go out. An admin can send it again.';
+      return 'Not sent';
     case 'unknown':
-      return 'We can’t tell if it arrived. Sending again may deliver it twice.';
+      return 'Delivery not confirmed. Resending may deliver it twice.';
     case 'skipped':
-      return 'Not sent: email was not set up on this site.';
+      return 'Not sent. Email was not set up.';
   }
 }
 
 function title(kind: Email['kind'], labels: Record<Stage, string>): string {
   return kind === 'received'
-    ? 'We have your application'
-    : `News, for ${labels[kind.slice('update:'.length) as Stage]}`;
+    ? 'Application received'
+    : `Status update: ${labels[kind.slice('update:'.length) as Stage]}`;
 }
 
 /** What the applicant was emailed. An admin can send one again when it didn't go out. */
@@ -63,21 +63,21 @@ export function EmailList({
         const result = await retryEmailAction({ applicationId, emailId });
         setMessage(RESULTS[result]);
       } catch {
-        setMessage('That did not work. Check your connection and try again.');
+        setMessage('The request failed. Check your connection and try again.');
       }
     });
   };
 
   return (
-    <section aria-labelledby="emails-heading" className="rv-section">
-      <h2 id="emails-heading" className="ap-display rv-heading mb-2">
+    <section aria-labelledby="emails-heading">
+      <h3 id="emails-heading" className="rv-small ap-muted">
         Emails
-      </h2>
-      {emails.length === 0 ? <p className="ap-muted">None yet.</p> : null}
-      <ul className="space-y-2">
+      </h3>
+      {emails.length === 0 ? <p>None</p> : null}
+      <ul className="mt-1 space-y-2">
         {emails.map((email) => (
           <li key={email.id}>
-            <p className="font-semibold">{title(email.kind, labels)}</p>
+            <p>{title(email.kind, labels)}</p>
             <p className="rv-small ap-muted">
               {describe(email)}
               {email.error ? ` (${email.error})` : null}
@@ -89,7 +89,7 @@ export function EmailList({
                 disabled={isPending}
                 onClick={() => retry(email.id)}
               >
-                {isPending ? 'Sending' : 'Send again'}
+                {isPending ? 'Sending' : 'Resend email'}
               </button>
             ) : null}
           </li>
