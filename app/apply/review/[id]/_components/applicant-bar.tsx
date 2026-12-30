@@ -2,23 +2,25 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link, { useLinkStatus } from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 
-import type { Position } from '../../_lib/list';
-import { isShortcut } from '../../_lib/shortcuts';
+import { freezeOrder, getOrder, subscribeToOrder } from '../../_lib/list-order';
+import { isShortcut, setLeaving } from '../../_lib/shortcuts';
 
 /** Set by Previous and Next, so the page they open can say whose it is. */
 let shouldFocusName = false;
 
 /** The name, the way back, and the neighbors in the list the officer came from. */
 export function ApplicantBar({
+  id,
   name,
-  position,
+  order,
   search,
 }: {
+  id: string;
   name: string;
-  /** Null when the applicant isn't in the current cycle. */
-  position: Position | null;
+  /** The list as it is now. Empty when the applicant isn't in the current cycle. */
+  order: string[];
   /** The list's filters, as a query string. */
   search: string;
 }) {
@@ -26,7 +28,24 @@ export function ApplicantBar({
   const previousRef = useRef<HTMLAnchorElement>(null);
   const nextRef = useRef<HTMLAnchorElement>(null);
 
+  const frozen = useSyncExternalStore(
+    subscribeToOrder,
+    () => getOrder(search, id),
+    () => null,
+  );
+  const ids = frozen ?? order;
+  const index = ids.indexOf(id);
+
+  // Opened by its address: from here on, the order is the one it has now.
   useEffect(() => {
+    // Not `frozen`, which is null in the first render after a reload.
+    if (order.length > 0 && !getOrder(search, id)) {
+      freezeOrder({ search, ids: order });
+    }
+  }, [id, order, search]);
+
+  useEffect(() => {
+    setLeaving(false);
     if (!shouldFocusName) return;
     shouldFocusName = false;
     nameRef.current?.focus({ preventScroll: true });
@@ -50,8 +69,11 @@ export function ApplicantBar({
         aria-label="All applicants"
         title="All applicants"
         className="ap-icon-button -ml-2.5"
+        onNavigate={() => setLeaving(true)}
       >
-        <ArrowLeft size={20} aria-hidden />
+        <LeavingIcon>
+          <ArrowLeft size={20} aria-hidden />
+        </LeavingIcon>
       </Link>
       <h1
         ref={nameRef}
@@ -60,17 +82,17 @@ export function ApplicantBar({
       >
         {name}
       </h1>
-      {position ? (
+      {index >= 0 ? (
         <nav
           aria-label="Applicants in this list"
           className="flex shrink-0 items-center gap-1.5"
         >
           <span className="rv-small ap-muted mr-1.5 tabular-nums max-sm:sr-only">
-            {position.index} of {position.total}
+            {index + 1} of {ids.length}
           </span>
           <Neighbor
             ref={previousRef}
-            id={position.previous}
+            id={ids[index - 1]}
             search={search}
             label="Previous applicant"
             shortcut="k"
@@ -79,7 +101,7 @@ export function ApplicantBar({
           </Neighbor>
           <Neighbor
             ref={nextRef}
-            id={position.next}
+            id={ids[index + 1]}
             search={search}
             label="Next applicant"
             shortcut="j"
@@ -101,7 +123,8 @@ function Neighbor({
   children,
 }: {
   ref: React.Ref<HTMLAnchorElement>;
-  id: string | null;
+  /** Undefined at either end of the list. */
+  id: string | undefined;
   search: string;
   label: string;
   shortcut: string;
@@ -118,10 +141,11 @@ function Neighbor({
       title={`${label} (${shortcut})`}
       className={className}
       onNavigate={() => {
+        setLeaving(true);
         shouldFocusName = true;
       }}
     >
-      <Dimmed>{children}</Dimmed>
+      <LeavingIcon>{children}</LeavingIcon>
     </Link>
   ) : (
     <span
@@ -136,7 +160,14 @@ function Neighbor({
 }
 
 /** Fades the arrow while its page loads, so a click never feels lost. */
-function Dimmed({ children }: { children: React.ReactNode }) {
+function LeavingIcon({ children }: { children: React.ReactNode }) {
   const { pending } = useLinkStatus();
+  useEffect(() => {
+    if (!pending) return;
+    // Again, for when this link was followed while another one was loading.
+    setLeaving(true);
+    // The page is up, or the officer went somewhere else instead.
+    return () => setLeaving(false);
+  }, [pending]);
   return <span className={pending ? 'opacity-40' : undefined}>{children}</span>;
 }

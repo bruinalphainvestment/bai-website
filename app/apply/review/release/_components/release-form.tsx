@@ -17,6 +17,8 @@ type Person = {
   sees: string | null;
 };
 type Group = { stage: Stage; copy: StageCopy; people: Person[] };
+/** By application id: the decision that was picked for them. */
+type Picks = ReadonlyMap<string, { stage: Stage; name: string }>;
 /** The names and stages come from what was on screen when it was released. */
 type Outcome = { result: ReleaseResult; groups: Group[] };
 
@@ -28,7 +30,11 @@ export function ReleaseForm({
   groups: Group[];
   isEmailSetUp: boolean;
 }) {
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [picks, setPicks] = useState<Picks>(new Map());
+  /** Names of people whose stage changed after they were picked. */
+  const [dropped, setDropped] = useState<string[]>([]);
+  /** What the dialog shows is what is sent, whatever the page does behind it. */
+  const [confirming, setConfirming] = useState<Group[]>([]);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -39,42 +45,66 @@ export function ReleaseForm({
     if (outcome) outcomeRef.current?.focus();
   }, [outcome]);
 
-  // Someone may have been moved or released since they were picked.
-  const chosen = groups
-    .map((group) => ({
-      ...group,
-      people: group.people.filter(({ id }) => picked.has(id)),
-    }))
-    .filter((group) => group.people.length > 0);
-  const total = chosen.reduce((sum, group) => sum + group.people.length, 0);
+  // A pick is a person and a decision. When the page updates and the decision
+  // is another one, the pick doesn't carry over.
+  const stageNow = new Map(
+    groups.flatMap(({ stage, people: waiting }) =>
+      waiting.map(({ id }) => [id, stage] as const),
+    ),
+  );
+  const stale = [...picks].filter(
+    ([id, { stage }]) => stageNow.get(id) !== stage,
+  );
+  if (stale.length > 0) {
+    const staleIds = new Set(stale.map(([id]) => id));
+    setPicks(new Map([...picks].filter(([id]) => !staleIds.has(id))));
+    setDropped([...dropped, ...stale.map(([, { name }]) => name)]);
+  }
 
-  const pick = (ids: string[], isPicked: boolean) => {
-    const next = new Set(picked);
-    for (const id of ids) {
-      if (isPicked) next.add(id);
+  const pick = (stage: Stage, picked: Person[], isPicked: boolean) => {
+    const next = new Map(picks);
+    for (const { id, name } of picked) {
+      if (isPicked) next.set(id, { stage, name });
       else next.delete(id);
     }
-    setPicked(next);
+    setPicks(next);
   };
+
+  const confirm = () => {
+    setDropped([]);
+    setConfirming(
+      groups
+        .map((group) => ({
+          ...group,
+          people: group.people.filter(({ id }) => picks.has(id)),
+        }))
+        .filter((group) => group.people.length > 0),
+    );
+    dialogRef.current?.showModal();
+  };
+  const total = confirming.reduce((sum, group) => sum + group.people.length, 0);
 
   const release = () => {
     setError(null);
+    // The page updates before the answer is here, and these are no surprise.
+    setPicks(new Map());
     startTransition(async () => {
       try {
         const result = await releaseAction(
-          chosen.flatMap(({ stage, people: ready }) =>
+          confirming.flatMap(({ stage, people: ready }) =>
             ready.map(({ id }) => ({ applicationId: id, stage })),
           ),
         );
         dialogRef.current?.close();
         if (!result) {
+          setPicks(picks);
           setError('Nothing was released: no application cycle is current.');
           return;
         }
-        setOutcome({ result, groups: chosen });
-        setPicked(new Set());
+        setOutcome({ result, groups: confirming });
       } catch {
         dialogRef.current?.close();
+        setPicks(picks);
         setError(
           'We could not confirm the release. Reload this page to see who is still waiting before you try again.',
         );
@@ -95,6 +125,14 @@ export function ReleaseForm({
         </p>
       ) : null}
 
+      {dropped.length > 0 ? (
+        <p role="alert" className="rv-notice mb-6 wrap-anywhere">
+          <strong>No longer picked: {dropped.join(', ')}.</strong> Someone moved
+          or released them after you picked them. If they are still in the list,
+          check their new stage before you pick them again.
+        </p>
+      ) : null}
+
       {groups.length === 0 ? (
         <p className="border-t border-(--ap-hairline) py-10">
           {outcome ? 'Nobody else is waiting.' : 'Nothing is waiting.'} When you
@@ -107,22 +145,24 @@ export function ReleaseForm({
               <GroupPicker
                 key={group.stage}
                 group={group}
-                picked={picked}
-                onPick={pick}
+                picks={picks}
+                onPick={(picked, isPicked) =>
+                  pick(group.stage, picked, isPicked)
+                }
               />
             ))}
           </div>
           <div className="rv-release-bar">
             <p role="status">
-              {total === 0
+              {picks.size === 0
                 ? 'Pick who to release.'
-                : `${people(total)} picked.`}
+                : `${people(picks.size)} picked.`}
             </p>
             <button
               type="button"
               className="rv-button rv-button-primary"
-              disabled={total === 0}
-              onClick={() => dialogRef.current?.showModal()}
+              disabled={picks.size === 0}
+              onClick={confirm}
             >
               Review and release
             </button>
@@ -143,7 +183,7 @@ export function ReleaseForm({
             : `Release to ${people(total)}?`}
         </h2>
         <ul className="mt-3 space-y-3">
-          {chosen.map(({ stage, copy, people: ready }) => (
+          {confirming.map(({ stage, copy, people: ready }) => (
             <li key={stage}>
               <strong>
                 {people(ready.length)} {ready.length === 1 ? 'sees' : 'see'} “
@@ -187,14 +227,14 @@ export function ReleaseForm({
 
 function GroupPicker({
   group: { stage, copy, people: waiting },
-  picked,
+  picks,
   onPick,
 }: {
   group: Group;
-  picked: ReadonlySet<string>;
-  onPick: (ids: string[], isPicked: boolean) => void;
+  picks: Picks;
+  onPick: (people: Person[], isPicked: boolean) => void;
 }) {
-  const count = waiting.filter(({ id }) => picked.has(id)).length;
+  const count = waiting.filter(({ id }) => picks.has(id)).length;
   const allRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (allRef.current) {
@@ -229,31 +269,26 @@ function GroupPicker({
                 ref={allRef}
                 type="checkbox"
                 checked={count === waiting.length}
-                onChange={(event) =>
-                  onPick(
-                    waiting.map(({ id }) => id),
-                    event.target.checked,
-                  )
-                }
+                onChange={(event) => onPick(waiting, event.target.checked)}
               />
               Everyone ({waiting.length})
             </label>
           ) : null}
           <ul>
-            {waiting.map(({ id, name, email, sees }) => (
-              <li key={id} className="border-t border-(--ap-hairline)">
+            {waiting.map((person) => (
+              <li key={person.id} className="border-t border-(--ap-hairline)">
                 <label className="rv-check">
                   <input
                     type="checkbox"
-                    checked={picked.has(id)}
-                    onChange={(event) => onPick([id], event.target.checked)}
+                    checked={picks.has(person.id)}
+                    onChange={(event) => onPick([person], event.target.checked)}
                   />
                   <span className="min-w-0">
-                    <span className="block wrap-anywhere">{name}</span>
+                    <span className="block wrap-anywhere">{person.name}</span>
                     <span className="rv-small ap-muted block wrap-anywhere">
-                      {email}
-                      {sees ? (
-                        <span className="block">Now sees “{sees}”</span>
+                      {person.email}
+                      {person.sees ? (
+                        <span className="block">Now sees “{person.sees}”</span>
                       ) : null}
                     </span>
                   </span>

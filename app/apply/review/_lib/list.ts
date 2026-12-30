@@ -1,7 +1,7 @@
 /**
  * The applicant list: its filters, their place in the URL, and the order. Pure,
- * and used by the list in the browser and by "previous" and "next" on the
- * server, so both always agree.
+ * and used by the list in the browser and, for someone who didn't come from
+ * the list, by "previous" and "next" on the server, so both agree.
  */
 import type { ApplicationListItem } from '@/lib/portal/data/review';
 import {
@@ -146,36 +146,23 @@ export function countStages(
   };
 }
 
-export type Position = {
-  previous: string | null;
-  next: string | null;
-  /** From 1, in the filtered list. */
-  index: number;
-  total: number;
-};
-
 /**
- * Where one applicant is in the filtered list. They keep their place even when
- * they stop matching, which is what scoring does under "not scored by me".
+ * The ids of the filtered list, in order, with this applicant in it even when
+ * they don't match. Empty when they aren't among `items`.
  */
-export function findPosition(
+export function orderAround(
   items: ListItem[],
   filters: Filters,
   id: string,
-): Position | null {
+): string[] {
   const matching = new Set(selectItems(items, filters).map((item) => item.id));
-  const ordered = selectItems(items, {
+  const ids = selectItems(items, {
     ...filters,
     query: '',
     stage: null,
     todo: null,
-  }).filter((item) => item.id === id || matching.has(item.id));
-  const index = ordered.findIndex((item) => item.id === id);
-  if (index === -1) return null;
-  return {
-    previous: ordered[index - 1]?.id ?? null,
-    next: ordered[index + 1]?.id ?? null,
-    index: index + 1,
-    total: ordered.length,
-  };
+  })
+    .map((item) => item.id)
+    .filter((one) => one === id || matching.has(one));
+  return ids.includes(id) ? ids : [];
 }

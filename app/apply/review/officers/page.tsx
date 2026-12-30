@@ -6,10 +6,7 @@ import { listOfficers } from '@/lib/portal/data/officers';
 import { ReviewShell } from '../_components/review-shell';
 import { OfficerManager } from './_components/officer-manager';
 
-export const metadata: Metadata = {
-  title: 'Officers | Review',
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: 'Officers | Review' };
 
 export default async function OfficersPage() {
   const viewer = await requireAdmin();

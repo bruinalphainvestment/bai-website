@@ -48,7 +48,7 @@ export function ReviewShell({
       ) : null}
       <main id="main-content">
         <div className="rv">
-          <UnsavedNotice applicationId={applicationId} />
+          <UnsavedNotice userId={viewer.userId} applicationId={applicationId} />
           {children}
         </div>
       </main>

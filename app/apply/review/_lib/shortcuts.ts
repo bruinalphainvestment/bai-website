@@ -1,3 +1,17 @@
+/**
+ * True from the moment an officer leaves an applicant until the next page is
+ * up. The old page still listens then, and a score key is not meant for it.
+ */
+let isLeavingPage = false;
+
+export function setLeaving(isLeaving: boolean): void {
+  isLeavingPage = isLeaving;
+}
+
+export function isLeaving(): boolean {
+  return isLeavingPage;
+}
+
 /** Inputs that take no typing, so a letter or number pressed on one is a shortcut. */
 const NOT_TYPING = ['radio', 'checkbox', 'button', 'submit'];
 

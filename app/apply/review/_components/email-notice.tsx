@@ -7,6 +7,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { resendAction } from '../actions';
 import type { Undelivered } from '../_lib/emails';
 import { people } from '../_lib/format';
+import { hasUnsaved } from '../_lib/review-store';
 
 const REFRESH_MS = 3000;
 /** A batch ends inside a minute. After that, what isn't sent needs "Send again". */
@@ -25,13 +26,21 @@ export function EmailNotice({
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Every batch gets its own count.
+  const isSending = sending > 0;
+  const [wasSending, setWasSending] = useState(isSending);
+  if (isSending !== wasSending) {
+    setWasSending(isSending);
+    if (isSending) setRefreshes(0);
+  }
+
   // Emails go out after a release has answered, so look again until they have.
-  const isWaiting = sending > 0 && refreshes < MAX_REFRESHES;
+  const isWaiting = isSending && refreshes < MAX_REFRESHES;
   useEffect(() => {
     if (!isWaiting) return;
     const timer = setTimeout(() => {
       setRefreshes((count) => count + 1);
-      router.refresh();
+      if (!hasUnsaved()) router.refresh();
     }, REFRESH_MS);
     return () => clearTimeout(timer);
   }, [isWaiting, refreshes, router]);

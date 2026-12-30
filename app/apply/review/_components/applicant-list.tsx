@@ -31,7 +31,9 @@ import {
   type RoundView,
   type Sort,
 } from '../_lib/list';
-import { getLastSavedAt } from '../_lib/review-store';
+import { freezeOrder } from '../_lib/list-order';
+import { hasSavedSince } from '../_lib/review-store';
+import { useUnsaved } from './use-unsaved';
 
 const SORT_LABELS: Record<Sort, string> = {
   submitted: 'Newest first',
@@ -66,9 +68,10 @@ export function ApplicantList({
   const filters: Filters = { ...urlFilters, query };
 
   // Back can show a copy of this page from before a score was saved.
+  const isUnsaved = useUnsaved();
   useEffect(() => {
-    if ((getLastSavedAt() ?? '') > loadedAt) router.refresh();
-  }, [loadedAt, router]);
+    if (!isUnsaved && hasSavedSince(loadedAt)) router.refresh();
+  }, [isUnsaved, loadedAt, router]);
 
   const search = filtersToSearch(filters);
   const { shown, counts } = useMemo(() => {
@@ -347,6 +350,9 @@ function Table({
               <Link
                 href={`/review/${item.id}${search}`}
                 prefetch={false}
+                onNavigate={() =>
+                  freezeOrder({ search, ids: items.map(({ id }) => id) })
+                }
                 className="rv-row-link block font-semibold wrap-anywhere"
               >
                 {item.name}

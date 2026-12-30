@@ -14,10 +14,7 @@ import { isReleased, parseFilters, toParams } from './_lib/list';
 import { loadList } from './_lib/load';
 import { stageLabels } from './_lib/stages';
 
-export const metadata: Metadata = {
-  title: 'Applicants | Review',
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: 'Applicants | Review' };
 
 /** "Send again" works after it answers, in a batch that ends inside a minute. */
 export const maxDuration = 60;

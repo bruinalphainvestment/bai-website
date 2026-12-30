@@ -1,11 +1,13 @@
 'use client';
 
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { ReviewRound } from '@/lib/portal/types';
 
 import type { RoundReviews } from '../../_lib/load';
+import { hasSavedSince, hasUnsaved } from '../../_lib/review-store';
 import { ReviewPanel } from './review-panel';
 import { useReview } from './use-review';
 
@@ -16,6 +18,8 @@ type Props = {
   reviews: Record<ReviewRound, RoundReviews>;
   initialRound: ReviewRound;
   isAdmin: boolean;
+  /** The server's clock before it read `reviews`. */
+  loadedAt: string;
   /** What the applicant wrote. */
   answers: React.ReactNode;
   /** Stage, emails and history, under the review. */
@@ -34,6 +38,7 @@ export function Workspace({
   reviews,
   initialRound,
   isAdmin,
+  loadedAt,
   answers,
   children,
 }: Props) {
@@ -41,6 +46,12 @@ export function Workspace({
   const [round, setRound] = useState(initialRound);
   const target = { userId, applicationId, round };
   const { entry } = useReview(target, reviews[round].mine);
+
+  // Looks when the page arrives, not after every save on it.
+  const router = useRouter();
+  useEffect(() => {
+    if (!hasUnsaved() && hasSavedSince(loadedAt)) router.refresh();
+  }, [loadedAt, router]);
 
   const isHidden = useSyncExternalStore(
     subscribeToResume,
@@ -131,9 +142,11 @@ export function Workspace({
             {/* A score given with a number key shows even when the panel doesn't. */}
             {entry.status === 'failed'
               ? ': not saved'
-              : entry.score !== null
-                ? `: ${entry.score}`
-                : null}
+              : entry.otherScore !== undefined || entry.isMerged
+                ? ': check it'
+                : entry.score !== null
+                  ? `: ${entry.score}`
+                  : null}
           </button>
         </div>
         <div

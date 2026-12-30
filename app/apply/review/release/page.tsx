@@ -13,10 +13,7 @@ import { loadList } from '../_lib/load';
 import { stageLabels } from '../_lib/stages';
 import { ReleaseForm } from './_components/release-form';
 
-export const metadata: Metadata = {
-  title: 'Release decisions | Review',
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: 'Release decisions | Review' };
 
 /** Emails go out after the release answers, in a batch that ends inside a minute. */
 export const maxDuration = 60;

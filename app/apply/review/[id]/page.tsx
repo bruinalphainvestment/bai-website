@@ -9,7 +9,7 @@ import { ReviewShell } from '../_components/review-shell';
 import { formatDayAndTime } from '../_lib/format';
 import {
   filtersToSearch,
-  findPosition,
+  orderAround,
   parseFilters,
   toParams,
 } from '../_lib/list';
@@ -24,10 +24,7 @@ import { StageControl } from './_components/stage-control';
 import { Workspace } from './_components/workspace';
 
 // No name in the title: titles end up in browser history and analytics.
-export const metadata: Metadata = {
-  title: 'Applicant | Review',
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: 'Applicant | Review' };
 
 export default async function ApplicantPage({
   params,
@@ -43,6 +40,7 @@ export default async function ApplicantPage({
   const roundIn = (name: string) =>
     REVIEW_ROUNDS.find((round) => round === query.get(name)) ?? null;
 
+  const loadedAt = new Date().toISOString();
   const [application, portal] = await Promise.all([
     loadDetail(viewer, id, { reveal: roundIn('reveal') }),
     loadPortal(),
@@ -73,8 +71,9 @@ export default async function ApplicantPage({
     <ReviewShell viewer={viewer} active={null} applicationId={id}>
       <ApplicantBar
         key={id}
+        id={id}
         name={application.name}
-        position={findPosition(items, filters, id)}
+        order={orderAround(items, filters, id)}
         search={filtersToSearch(filters)}
       />
       <Workspace
@@ -91,6 +90,7 @@ export default async function ApplicantPage({
           roundIn('round') ?? filters.todo ?? roundOfStage(application.stage)
         }
         isAdmin={isAdmin}
+        loadedAt={loadedAt}
         answers={
           <>
             <div className="mb-6">

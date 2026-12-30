@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   expect,
   test,
@@ -6,13 +8,20 @@ import {
   type Page,
 } from '@playwright/test';
 
+import {
+  edit,
+  flush,
+  forgetDrafts,
+  hasUnsaved,
+  saveDrafts,
+} from '../../app/apply/review/_lib/review-store';
 import type { Answers } from '../../lib/portal/types';
 import { applicationCycleDoc } from '../../sanity/seed/application-content';
 import {
   ADMIN_EMAIL,
   expectAccessible,
   PORTAL,
-  SAMPLE_ANSWERS,
+  remoteApplication,
   signIn as signInPage,
   submitApplication,
   type Person as Account,
@@ -73,11 +82,10 @@ async function applyWithWord(
   name: string,
 ): Promise<Applicant> {
   const person = await apply(browser, name);
-  const { request } = person.context;
-  const headers = { origin: PORTAL.open };
-  const upload = await request.post('/api/portal/files', {
-    headers,
+  const upload = await person.context.request.post('/api/portal/files', {
+    headers: { origin: PORTAL.open },
     multipart: {
+      account: person.id,
       cycleId: applicationCycleDoc._id,
       questionKey: 'resume',
       file: {
@@ -88,24 +96,11 @@ async function applyWithWord(
     },
   });
   const { file } = (await upload.json()) as { file: { id: string } };
-  const resubmit = async (version: number) => {
-    const response = await request.post('/form/submit', {
-      headers,
-      data: {
-        account: person.id,
-        version,
-        answers: { ...SAMPLE_ANSWERS, name, resume: file.id },
-      },
-    });
-    return (await response.json()) as {
-      ok: boolean;
-      application: { version: number };
-    };
-  };
-  // A wrong version is refused with the right one.
-  const { application } = await resubmit(999_999);
-  const { ok } = await resubmit(application.version);
-  expect(ok, 'resubmitted with a Word resume').toBe(true);
+  await inPage(person.context, async (page) => {
+    const application = await remoteApplication(page, person);
+    await application.save({ resume: file.id });
+    await application.submit();
+  });
   return person;
 }
 
@@ -143,6 +138,38 @@ const score = (page: Page, value: number) =>
   page.getByRole('radio', { name: String(value), exact: true });
 const saved = (page: Page) => page.getByText(/^Saved at/);
 const stage = (page: Page) => page.getByRole('combobox', { name: 'Stage' });
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+/** An applicant's page with the review showing. */
+async function openReview(
+  person: Person,
+  { applicationId }: Applicant,
+  search = '',
+): Promise<Page> {
+  const page = await open(person, `/review/${applicationId}${search}`);
+  await showReview(page);
+  return page;
+}
+
+async function moveTo(
+  person: Person,
+  applicant: Applicant,
+  to: string,
+): Promise<void> {
+  const page = await openReview(person, applicant);
+  await stage(page).selectOption(to);
+  await expect(page.getByText('can’t see this yet')).toBeVisible();
+  await page.close();
+}
+
+/** Saving is off while `isDown`. Leaving a page then loses what it sends last. */
+async function controlSaving(page: Page) {
+  const saving = { isDown: false };
+  await page.route('**/my-review', (route) =>
+    saving.isDown ? route.abort() : route.continue(),
+  );
+  return saving;
+}
 
 let admin: Person;
 let dana: Person;
@@ -189,7 +216,8 @@ test('only officers get in, and only admins release or manage officers', async (
         account: applicant.id,
         round: 'application',
         score: 5,
-        notes: '',
+        basedOn: null,
+        edit: { page: randomUUID(), number: 1 },
       },
     },
   );
@@ -203,6 +231,17 @@ test('only officers get in, and only admins release or manage officers', async (
 
   for (const path of ['/review/release', '/review/officers']) {
     expect((await dana.context.request.get(path)).status()).toBe(404);
+  }
+  // An address with a searched name must not reach other sites.
+  for (const path of pages) {
+    expect(
+      await isSent(
+        admin,
+        path,
+        '<meta name="referrer" content="strict-origin"/>',
+      ),
+      path,
+    ).toBe(true);
   }
   expect(
     (await dana.context.request.get('/review/not-an-application')).status(),
@@ -236,14 +275,20 @@ test('never shows officers their own application', async ({ browser }) => {
       `/review/${applicationId}/my-review`,
       {
         headers: { origin: PORTAL.open },
-        data: { account: both.id, round: 'application', score: 5, notes: '' },
+        data: {
+          account: both.id,
+          round: 'application',
+          score: 5,
+          basedOn: null,
+          edit: { page: randomUUID(), number: 1 },
+        },
       },
     );
     return response.status();
   };
   const other = await apply(browser, unique('Jo '));
   expect(await save(other)).toBe(200);
-  expect(await save(both)).toBe(400);
+  expect(await save(both)).toBe(404);
 
   const page = await open(both, '/review');
   await expect(
@@ -296,6 +341,9 @@ test('hides other reviews until I score, in the page and in what is sent', async
 
   const first = await open(dana, path);
   await showReview(first);
+  await expect(
+    first.getByRole('group', { name: 'Score 1 is low, 5 is high' }),
+  ).toBeVisible();
   await notes(first).fill(`${secret} from Dana`);
   await score(first, 2).check({ force: true });
   await expect(saved(first)).toBeVisible();
@@ -384,6 +432,328 @@ test('saves notes by itself and never loses them', async ({ browser }) => {
   await page.close();
 });
 
+test('keeps what two pages write in the same review', async ({ browser }) => {
+  const applicant = await apply(browser, unique('Nia '));
+  const laptop = await openReview(dana, applicant);
+  const phone = await openReview(dana, applicant);
+
+  // The phone hasn't seen these notes. Its score must not erase them.
+  await notes(laptop).fill('From the laptop');
+  await expect(saved(laptop)).toBeVisible();
+  await score(phone, 3).check({ force: true });
+  await expect(notes(phone)).toHaveValue('From the laptop');
+  await expect(saved(phone)).toBeVisible();
+  await expect(score(phone, 3)).toBeChecked();
+  await expect(phone.getByText('Both versions are here')).toHaveCount(0);
+
+  // Both change the notes.
+  await notes(laptop).fill('From the laptop, then more');
+  const both = laptop.getByText('Both versions are here');
+  await expect(notes(laptop)).toHaveValue('From the laptop, then more');
+  await expect(saved(laptop)).toBeVisible();
+  await expect(score(laptop, 3)).toBeChecked();
+  await expect(both).toHaveCount(0);
+  await notes(phone).fill('From the phone');
+  await expect(phone.getByText('Both versions are here')).toBeVisible();
+  await expect(notes(phone)).toHaveValue(
+    'From the phone\n\nFrom the laptop, then more',
+  );
+  await expect(saved(phone)).toBeVisible();
+  await phone.getByRole('button', { name: 'Got it' }).click();
+  await expect(phone.getByText('Both versions are here')).toHaveCount(0);
+
+  // Both change the score.
+  await score(phone, 2).check({ force: true });
+  await expect(saved(phone)).toBeVisible();
+  await score(laptop, 5).check({ force: true });
+  await expect(
+    laptop.getByText('You chose 5 here, and 2 on another page or device.'),
+  ).toBeVisible();
+  await expect(notes(laptop)).toHaveValue(/^From the phone/);
+  await laptop.getByRole('button', { name: 'Use 2' }).click();
+  await expect(score(laptop, 2)).toBeChecked();
+  await expect(saved(laptop)).toBeVisible();
+
+  const fresh = await openReview(dana, applicant);
+  await expect(score(fresh, 2)).toBeChecked();
+  await expect(notes(fresh)).toHaveValue(
+    'From the phone\n\nFrom the laptop, then more',
+  );
+  await applicant.context.close();
+  await Promise.all([laptop, phone, fresh].map((page) => page.close()));
+});
+
+test('saves notes that were left behind when the session ended', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Ola '));
+  const again = await signIn(browser, dana.name, dana.email);
+  const page = await openReview(again, applicant);
+  await again.context.clearCookies();
+  await notes(page).fill('Typed after the session ended');
+  await expect(page.getByText('You are signed out.')).toBeVisible();
+
+  // Coming back to the tab must not send the officer away from their notes.
+  let refreshes = 0;
+  page.on('request', (request) => {
+    if (request.headers()['rsc']) refreshes += 1;
+  });
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  await expect(page.getByText('You are signed out.')).toBeVisible();
+  await expect(notes(page)).toHaveValue('Typed after the session ended');
+  expect(refreshes).toBe(0);
+
+  // Another officer in this tab hears nothing of it, and saves none of it.
+  await inPage(again.context, (tab) =>
+    signInPage(tab, lee.name, { email: lee.email }),
+  );
+  await page.getByRole('link', { name: 'All applicants' }).click();
+  await expect(heading(page)).toContainText('applicants');
+  await expect(page.getByText('not saved yet')).toHaveCount(0);
+
+  // Any officers' page picks it up once the right one is back.
+  const saving = await controlSaving(page);
+  saving.isDown = true;
+  await inPage(again.context, (tab) =>
+    signInPage(tab, dana.name, { email: dana.email }),
+  );
+  await page.goto('/review');
+  await expect(page.getByText('is not saved yet')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open it' })).toHaveAttribute(
+    'href',
+    `/review/${applicant.applicationId}`,
+  );
+  saving.isDown = false;
+  await page.goto('/review');
+  await expect
+    .poll(() =>
+      isSent(
+        dana,
+        `/review/${applicant.applicationId}`,
+        'Typed after the session ended',
+      ),
+    )
+    .toBe(true);
+  await expect(page.getByText('is not saved yet')).toHaveCount(0);
+
+  await applicant.context.close();
+  await again.context.close();
+});
+
+test('shows what was typed when a reload overtakes the save', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Quin '));
+  const path = `/review/${applicant.applicationId}`;
+  const page = await openReview(dana, applicant);
+
+  // The server makes the new page, then stores the notes, then both arrive.
+  let isRendered = () => {};
+  const rendered = new Promise<void>((resolve) => {
+    isRendered = resolve;
+  });
+  await page.route('**/my-review', async (route) => {
+    await rendered;
+    await route.continue();
+  });
+  await page.route(
+    ({ pathname }) => pathname === path,
+    async (route) => {
+      if (!route.request().isNavigationRequest()) return route.continue();
+      const stored = page.waitForResponse('**/my-review');
+      const response = await route.fetch();
+      isRendered();
+      await stored;
+      // Time for the old page to hear that it is saved.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await route.fulfill({ response });
+    },
+  );
+  await notes(page).fill('Typed right before a reload');
+  await page.reload();
+  await showReview(page);
+  await expect(notes(page)).toHaveValue('Typed right before a reload');
+  await expect(page.getByText('Both versions are here')).toHaveCount(0);
+
+  await applicant.context.close();
+  await page.close();
+});
+
+test('does not bring back text or a score that was removed', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Pam '));
+  const path = `/review/${applicant.applicationId}`;
+  const page = await openReview(dana, applicant);
+
+  // The first save arrives, but its answer doesn't. Then nothing gets through.
+  let hasArrived = false;
+  await page.route('**/my-review', async (route) => {
+    if (hasArrived) return route.abort();
+    await route.fetch();
+    hasArrived = true;
+  });
+  await notes(page).fill('Good answer, bad typpo');
+  await expect.poll(() => hasArrived).toBe(true);
+  await notes(page).fill('Good answer');
+  await page.goto('about:blank');
+  await page.unroute('**/my-review');
+  await page.goto(path);
+  await showReview(page);
+  await expect(notes(page)).toHaveValue('Good answer');
+  await expect(saved(page)).toBeVisible();
+  await expect(notes(page)).toHaveValue('Good answer');
+  expect(await isSent(dana, path, 'typpo')).toBe(false);
+
+  await score(page, 4).check({ force: true });
+  await expect(saved(page)).toBeVisible();
+  const saving = await controlSaving(page);
+  saving.isDown = true;
+  await page.getByRole('button', { name: 'Clear score' }).click();
+  await expect(page.getByText('Not saved.', { exact: true })).toBeVisible();
+  await page.goto('about:blank');
+  saving.isDown = false;
+  await page.goto(path);
+  await showReview(page);
+  await expect(saved(page)).toBeVisible();
+  await expect(score(page, 4)).not.toBeChecked();
+  await page.reload();
+  await showReview(page);
+  await expect(notes(page)).toHaveValue('Good answer');
+  await expect(score(page, 4)).not.toBeChecked();
+
+  await applicant.context.close();
+  await page.close();
+});
+
+test('warns before closing a page with something unsaved, and forgets old drafts', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Rae '));
+  const page = await openReview(dana, applicant);
+  const saving = await controlSaving(page);
+  saving.isDown = true;
+  // Still waiting to be sent: nothing has failed yet.
+  await notes(page).pressSequentially('Hi');
+  const [dialog] = await Promise.all([
+    page.waitForEvent('dialog'),
+    page.close({ runBeforeUnload: true }),
+  ]);
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(notes(page)).toHaveValue('Hi');
+
+  await page.goto('/review/not-an-application');
+  const countDrafts = () =>
+    page.evaluate(
+      () =>
+        Object.keys(sessionStorage).filter((key) =>
+          key.startsWith('bai-review:'),
+        ).length,
+    );
+  expect(await countDrafts()).toBe(1);
+  await page.evaluate(() => {
+    for (const [key, text] of Object.entries(sessionStorage)) {
+      if (!key.startsWith('bai-review:')) continue;
+      const draft = JSON.parse(text as string);
+      draft.editedAt -= 25 * 60 * 60 * 1000;
+      sessionStorage.setItem(key, JSON.stringify(draft));
+    }
+  });
+  saving.isDown = false;
+  await page.goto('/review');
+  await expect.poll(countDrafts).toBe(0);
+  expect(await isSent(dana, `/review/${applicant.applicationId}`, '>Hi<')).toBe(
+    false,
+  );
+
+  await applicant.context.close();
+  await page.close();
+});
+
+test('saves what was just typed when the officer signs out', async ({
+  browser,
+}) => {
+  const applicant = await apply(browser, unique('Val '));
+  const leaving = await signIn(browser, dana.name, dana.email);
+  const page = await openReview(leaving, applicant);
+  await notes(page).fill('Typed right before signing out');
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(`${PORTAL.open}/`);
+  expect(
+    await page.evaluate(() => Object.values(sessionStorage).join()),
+  ).not.toContain('Typed right');
+  expect(
+    await isSent(
+      dana,
+      `/review/${applicant.applicationId}`,
+      'Typed right before signing out',
+    ),
+  ).toBe(true);
+  await applicant.context.close();
+  await leaving.context.close();
+});
+
+test('keeps drafts it could not save, until they are to be forgotten', async () => {
+  // The store by itself, with a server that says what this test wants.
+  const storage = Object.create({
+    getItem(this: Record<string, string>, key: string) {
+      return this[key] ?? null;
+    },
+    setItem(this: Record<string, string>, key: string, value: string) {
+      this[key] = value;
+    },
+    removeItem(this: Record<string, string>, key: string) {
+      delete this[key];
+    },
+  }) as Record<string, string>;
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: storage,
+    configurable: true,
+  });
+  const realFetch = globalThis.fetch;
+  let status = 401;
+  globalThis.fetch = async (_, init) => {
+    const { score: given = null, notes: text = '' } = JSON.parse(
+      String(init?.body),
+    ) as { score?: number; notes?: string };
+    const updatedAt = new Date().toISOString();
+    return Response.json(
+      { review: { score: given, notes: text, updatedAt } },
+      { status },
+    );
+  };
+  try {
+    const target = {
+      userId: 'me',
+      applicationId: randomUUID(),
+      round: 'application' as const,
+    };
+    edit(target, null, { notes: 'Keep me' });
+    expect(await saveDrafts('me')).toBe(false);
+    expect(Object.values(storage).join()).toContain('Keep me');
+    status = 200;
+    expect(await saveDrafts('me')).toBe(true);
+    // When it was saved stays, and nothing about whom or what.
+    expect(Object.keys(storage)).toEqual(['bai-review-saved-at']);
+
+    // Forgotten while a save is on its way: its answer brings nothing back.
+    status = 401;
+    edit(target, null, { notes: 'Drop me' });
+    flush(target);
+    forgetDrafts('me');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(Object.keys(storage)).toEqual(['bai-review-saved-at']);
+    expect(hasUnsaved()).toBe(false);
+  } finally {
+    globalThis.fetch = realFetch;
+    Reflect.deleteProperty(globalThis, 'sessionStorage');
+  }
+});
+
 test('refuses to save one officer’s notes as another’s', async ({
   browser,
 }) => {
@@ -440,6 +810,92 @@ test('moves through the filtered list with the keyboard, but not while typing', 
   await expect(heading).toHaveText(`${name} Gamma`);
   await page.keyboard.press('k');
   await expect(heading).toHaveText(`${name} Beta`);
+
+  await Promise.all(people.map(({ context }) => context.close()));
+  await page.close();
+});
+
+test('ignores a score key while the next applicant is loading', async ({
+  browser,
+}) => {
+  const name = unique('Sky ');
+  const alpha = await apply(browser, `${name} Alpha`);
+  const beta = await apply(browser, `${name} Beta`);
+  const page = await openReview(
+    dana,
+    alpha,
+    `?q=${encodeURIComponent(name)}&sort=name`,
+  );
+  let saves = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/my-review')) saves += 1;
+  });
+  let letThrough = () => {};
+  const gate = new Promise<void>((resolve) => {
+    letThrough = resolve;
+  });
+  await page.route(
+    ({ pathname }) => pathname === `/review/${beta.applicationId}`,
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+  );
+
+  await page.keyboard.press('j');
+  await page.keyboard.press('3');
+  await expect(heading(page)).toHaveText(alpha.name);
+  await page.keyboard.press('4');
+  letThrough();
+  await expect(heading(page)).toHaveText(beta.name);
+  await showReview(page);
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  expect(saves).toBe(0);
+
+  await page.keyboard.press('5');
+  await expect(saved(page)).toBeVisible();
+  await expect(score(page, 5)).toBeChecked();
+  await page.keyboard.press('k');
+  await expect(heading(page)).toHaveText(alpha.name);
+  await showReview(page);
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+
+  await alpha.context.close();
+  await beta.context.close();
+  await page.close();
+});
+
+test('keeps the order of the list while its applicants are scored', async ({
+  browser,
+}) => {
+  const name = unique('Tao ');
+  const people = [
+    await apply(browser, `${name} Alpha`),
+    await apply(browser, `${name} Beta`),
+    await apply(browser, `${name} Gamma`),
+  ];
+  const search = `?q=${encodeURIComponent(name)}&sort=application`;
+  const page = await open(dana, `/review${search}`);
+  await page.getByRole('link', { name: `${name} Beta` }).click();
+  await expect(heading(page)).toHaveText(`${name} Beta`);
+  await page.keyboard.press('5');
+  await showReview(page);
+  await expect(saved(page)).toBeVisible();
+
+  // Beta is now first in the list, which would make Alpha the next one.
+  await page.reload();
+  await expect(page.getByText('2 of 3')).toBeAttached();
+  await page.keyboard.press('j');
+  await expect(heading(page)).toHaveText(`${name} Gamma`);
+  await page.keyboard.press('k');
+  await expect(heading(page)).toHaveText(`${name} Beta`);
+  await page.keyboard.press('k');
+  await expect(heading(page)).toHaveText(`${name} Alpha`);
+
+  // The list itself has the new order, and opening someone there starts anew.
+  await page.getByRole('link', { name: 'All applicants' }).click();
+  await page.getByRole('link', { name: `${name} Beta` }).click();
+  await expect(page.getByText('1 of 3')).toBeAttached();
 
   await Promise.all(people.map(({ context }) => context.close()));
   await page.close();
@@ -604,6 +1060,52 @@ test('tells applicants nothing until an admin releases it', async ({
   await expect(page.getByText(/haven’t been emailed/)).toBeVisible();
 
   await Promise.all(people.map(({ context }) => context.close()));
+  await page.close();
+});
+
+test('releases only the decisions that were picked and shown', async ({
+  browser,
+}) => {
+  const name = unique('Uma ');
+  const one = await apply(browser, `${name} One`);
+  const two = await apply(browser, `${name} Two`);
+  await moveTo(dana, one, 'finalRound');
+  await moveTo(dana, two, 'finalRound');
+
+  const page = await open(admin, '/review/release');
+  const box = ({ email }: Applicant) =>
+    page.getByRole('checkbox', { name: email });
+  /** What the page does by itself while emails go out. */
+  const refresh = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as { next: { router: { refresh: () => void } } }
+      ).next.router.refresh(),
+    );
+  await box(one).check();
+  await box(two).check();
+  await moveTo(dana, two, 'rejected');
+  await refresh();
+  await expect(page.getByText(`No longer picked: ${two.name}.`)).toBeVisible();
+  await expect(box(two)).not.toBeChecked();
+  await expect(box(one)).toBeChecked();
+  await expect(page.getByText('1 person picked.')).toBeVisible();
+
+  // The dialog keeps what it showed, and the server skips what has changed.
+  await page.getByRole('button', { name: 'Review and release' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('1 person sees “Interview”');
+  await moveTo(dana, one, 'accepted');
+  await refresh();
+  await expect(page.getByText(`No longer picked: ${one.name}.`)).toBeVisible();
+  await expect(dialog).toContainText('1 person sees “Interview”');
+  await expect(dialog).not.toContainText('Accepted');
+  await dialog.getByRole('button', { name: 'Release 1 decision' }).click();
+  await expect(page.getByText('Nobody was released.')).toBeVisible();
+  await expect(page.getByText('changed since you looked')).toBeVisible();
+
+  await one.context.close();
+  await two.context.close();
   await page.close();
 });
 

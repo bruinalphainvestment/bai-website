@@ -2,24 +2,26 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
+import { useUnsaved } from '../../_components/use-unsaved';
+import { MAX_NOTES } from '../../_lib/draft';
 import { formatAverage, formatTime } from '../../_lib/format';
-import { isShortcut } from '../../_lib/shortcuts';
 import { ROUND_LABELS } from '../../_lib/list';
 import type { OtherReview, RoundReviews } from '../../_lib/load';
 import {
+  acknowledgeMerge,
   flush,
-  resume,
+  hasUnsaved,
   type ReviewEntry,
   type ReviewTarget,
 } from '../../_lib/review-store';
+import { isLeaving, isShortcut } from '../../_lib/shortcuts';
 import { useReview } from './use-review';
 
 const SCORES = [1, 2, 3, 4, 5];
-const MAX_NOTES = 10_000;
 
 type Props = {
   target: ReviewTarget;
@@ -40,18 +42,15 @@ export function ReviewPanel({
   const { entry, change } = useReview(target, mine);
   const router = useRouter();
 
-  useEffect(() => {
-    const current = { userId, applicationId, round };
-    resume(current, mine);
-    return () => flush(current);
-    // Only when the page or the round changes: `mine` is what it started from.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, applicationId, round]);
+  useEffect(
+    () => () => flush({ userId, applicationId, round }),
+    [userId, applicationId, round],
+  );
 
   // Saving a score is what lets this officer see the others, which only the
   // server can send.
-  const isBehind =
-    entry.status === 'saved' && entry.score !== (mine?.score ?? null);
+  const isUnsaved = useUnsaved();
+  const isBehind = !isUnsaved && entry.score !== (mine?.score ?? null);
   useEffect(() => {
     if (isBehind) router.refresh();
   }, [isBehind, router]);
@@ -59,7 +58,9 @@ export function ReviewPanel({
   // Notes typed on a phone show up on the laptop when the officer returns to it.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') router.refresh();
+      if (document.visibilityState === 'visible' && !hasUnsaved()) {
+        router.refresh();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -70,11 +71,26 @@ export function ReviewPanel({
       const score = Number(event.key);
       if (!SCORES.includes(score) || !isShortcut(event)) return;
       event.preventDefault();
+      if (isLeaving()) return;
       change({ score });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [change]);
+
+  // A second version is added under the officer's own while they may be typing.
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const caretRef = useRef<[number, number]>([0, 0]);
+  const keepCaret = ({ currentTarget }: React.SyntheticEvent) => {
+    const { selectionStart, selectionEnd } =
+      currentTarget as HTMLTextAreaElement;
+    caretRef.current = [selectionStart, selectionEnd];
+  };
+  useLayoutEffect(() => {
+    if (entry.isMerged && document.activeElement === notesRef.current) {
+      notesRef.current?.setSelectionRange(...caretRef.current);
+    }
+  }, [entry.isMerged]);
 
   return (
     <section aria-labelledby="my-review" className="rv-section">
@@ -95,13 +111,12 @@ export function ReviewPanel({
       </div>
 
       <fieldset>
-        <div className="mb-1 flex items-center justify-between gap-4">
-          <legend className="float-left text-sm font-semibold">
-            Score{' '}
-            <span className="ap-muted font-normal">1 is low, 5 is high</span>
-          </legend>
-        </div>
-        <div className="rv-scores clear-both">
+        {/* A child of the fieldset itself, or the group has no name. */}
+        <legend className="mb-1 text-sm font-semibold">
+          Score{' '}
+          <span className="ap-muted font-normal">1 is low, 5 is high</span>
+        </legend>
+        <div className="rv-scores">
           {SCORES.map((score) => (
             <label key={score}>
               <input
@@ -116,18 +131,45 @@ export function ReviewPanel({
           ))}
         </div>
       </fieldset>
+      {entry.otherScore !== undefined ? (
+        <ScoreChoice
+          here={entry.score}
+          other={entry.otherScore}
+          onChoose={(score) => change({ score })}
+        />
+      ) : null}
 
       <label htmlFor="review-notes" className="rv-label mt-4">
         Notes
       </label>
       <textarea
+        ref={notesRef}
         id="review-notes"
         className="rv-input"
         maxLength={MAX_NOTES}
         value={entry.notes}
-        onChange={(event) => change({ notes: event.target.value })}
+        onChange={(event) => {
+          keepCaret(event);
+          change({ notes: event.target.value });
+        }}
+        onSelect={keepCaret}
         onBlur={() => flush(target)}
       />
+      {entry.isMerged ? (
+        <div role="alert" className="rv-notice rv-small mt-2">
+          <p>
+            You also changed these notes on another page or device. Both
+            versions are here, so nothing is lost. Edit them into one.
+          </p>
+          <button
+            type="button"
+            className="rv-link"
+            onClick={() => acknowledgeMerge(target)}
+          >
+            Got it
+          </button>
+        </div>
+      ) : null}
       <div className="mt-1 flex items-start justify-between gap-4">
         <SaveStatus entry={entry} onRetry={() => flush(target)} />
         {entry.score !== null ? (
@@ -142,8 +184,8 @@ export function ReviewPanel({
       </div>
       {entry.notes.length > MAX_NOTES - 500 ? (
         <p className="rv-small ap-muted">
-          {(MAX_NOTES - entry.notes.length).toLocaleString('en-US')} characters
-          left.
+          {Math.abs(MAX_NOTES - entry.notes.length).toLocaleString('en-US')}{' '}
+          characters {entry.notes.length > MAX_NOTES ? 'too many' : 'left'}.
         </p>
       ) : null}
 
@@ -154,6 +196,43 @@ export function ReviewPanel({
         isAdmin={isAdmin}
       />
     </section>
+  );
+}
+
+/** Two pages, two scores. Only the officer knows which one they mean. */
+function ScoreChoice({
+  here,
+  other,
+  onChoose,
+}: {
+  here: number | null;
+  other: number | null;
+  onChoose: (score: number | null) => void;
+}) {
+  const say = (score: number | null) => score ?? 'no score';
+  return (
+    <div role="alert" className="rv-notice rv-small mt-3">
+      <p>
+        You chose {say(here)} here, and {say(other)} on another page or device.
+        Which one counts?
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="rv-button"
+          onClick={() => onChoose(here)}
+        >
+          Keep {say(here)}
+        </button>
+        <button
+          type="button"
+          className="rv-button"
+          onClick={() => onChoose(other)}
+        >
+          Use {say(other)}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -171,8 +250,13 @@ function SaveStatus({
           Not saved.
         </p>
         <p>{entry.problem} Your notes are still here.</p>
-        <button type="button" className="rv-link" onClick={onRetry}>
-          Save now
+        <button
+          type="button"
+          className="rv-link"
+          disabled={entry.isSending}
+          onClick={onRetry}
+        >
+          {entry.isSending ? 'Saving' : 'Save now'}
         </button>
       </div>
     );
@@ -180,6 +264,7 @@ function SaveStatus({
   const text = {
     unsaved: 'Not saved yet',
     saving: 'Saving',
+    choose: 'Your score is not saved until you choose',
     saved: entry.savedAt
       ? `Saved at ${formatTime(entry.savedAt)}`
       : 'Saves as you type',
