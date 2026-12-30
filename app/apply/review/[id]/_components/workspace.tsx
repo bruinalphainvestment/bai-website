@@ -1,29 +1,19 @@
 'use client';
 
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
-import { useUnsaved } from '../../_components/use-unsaved';
+import { useRefreshFor } from '../../_components/use-refresh-for';
 import { queryToHash } from '../../_lib/list';
 import type { RoundReviews } from '../../_lib/load';
-import {
-  findMissedSave,
-  hasUnsaved,
-  showOnScreen,
-} from '../../_lib/review-store';
+import { findMissedSave, showOnScreen } from '../../_lib/review-store';
 import { readSearchText, replaceAddress } from '../../_lib/search-text';
 import { watchLeaving } from '../../_lib/shortcuts';
 import { onShowRound } from '../../_lib/show-round';
 import { ReviewPanel } from './review-panel';
+import { useResumePane } from './use-resume-pane';
 import { useReview } from './use-review';
 
 type Props = {
@@ -59,22 +49,15 @@ export function Workspace({
   const target = { userId, applicationId, round };
   const { entry } = useReview(target, reviews[round].mine);
 
-  // The page can come from before a save that this tab made.
-  const router = useRouter();
-  const isUnsaved = useUnsaved();
-  const askedFor = useRef('');
-  useEffect(() => {
-    // Asked again, because a draft may have been picked up since the render.
-    if (isUnsaved || hasUnsaved()) return;
-    const missed = REVIEW_ROUNDS.flatMap((one) => {
-      const review = { userId, applicationId, round: one };
-      return findMissedSave(review, reviews[one].mine) ?? [];
-    }).join();
-    // Once for each save, in case the next page comes without it too.
-    if (!missed || missed === askedFor.current) return;
-    askedFor.current = missed;
-    router.refresh();
-  }, [isUnsaved, reviews, userId, applicationId, router]);
+  const findMissedSaves = useCallback(
+    () =>
+      REVIEW_ROUNDS.flatMap((one) => {
+        const review = { userId, applicationId, round: one };
+        return findMissedSave(review, reviews[one].mine) ?? [];
+      }).join(),
+    [reviews, userId, applicationId],
+  );
+  useRefreshFor(findMissedSaves);
 
   const changeRound = useCallback((next: ReviewRound) => {
     setRound(next);
@@ -98,12 +81,8 @@ export function Workspace({
   );
   useEffect(() => watchLeaving(), []);
 
-  const isHidden = useSyncExternalStore(
-    subscribeToResume,
-    isResumeHidden,
-    () => false,
-  );
-  const hasPane = resume !== null && !isHidden;
+  const [isResumeHidden, setResumeHidden] = useResumePane();
+  const hasPane = resume !== null && !isResumeHidden;
   // From this width on, answers and review are side by side with no switch.
   const layout = hasPane
     ? {
@@ -188,7 +167,7 @@ export function Workspace({
         <div
           className={`min-w-0 pt-4 ${tab === 'answers' ? '' : layout.hidden}`}
         >
-          {resume && isHidden ? (
+          {resume && isResumeHidden ? (
             <button
               type="button"
               className="rv-link mb-2 gap-1.5 max-lg:hidden"
@@ -214,31 +193,4 @@ export function Workspace({
       </div>
     </div>
   );
-}
-
-// ─── Whether the officer put the resume away, from one applicant to the next ─
-
-const RESUME_KEY = 'bai-review-resume';
-const resumeListeners = new Set<() => void>();
-
-function subscribeToResume(listener: () => void): () => void {
-  resumeListeners.add(listener);
-  return () => resumeListeners.delete(listener);
-}
-
-function isResumeHidden(): boolean {
-  try {
-    return localStorage.getItem(RESUME_KEY) === 'hidden';
-  } catch {
-    return false;
-  }
-}
-
-function setResumeHidden(isHidden: boolean): void {
-  try {
-    localStorage.setItem(RESUME_KEY, isHidden ? 'hidden' : 'shown');
-  } catch {
-    // Storage is off, so it stays as it was.
-  }
-  for (const listener of resumeListeners) listener();
 }

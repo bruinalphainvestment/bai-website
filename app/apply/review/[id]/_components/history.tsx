@@ -1,6 +1,6 @@
+import { count, formatDayAndTime } from '@/lib/portal/format';
 import type { Stage } from '@/lib/portal/types';
 
-import { formatDayAndTime } from '../../_lib/format';
 import type { HistoryEntry } from '../../_lib/history';
 import { ROUND_LABELS } from '../../_lib/list';
 
@@ -36,7 +36,7 @@ export function History({
             History
           </h2>
           <span className="rv-small ap-muted">
-            {entries.length === 1 ? '1 entry' : `${entries.length} entries`}
+            {count(entries.length, 'entry', 'entries')}
           </span>
         </summary>
         <ul className="mt-2 space-y-2">

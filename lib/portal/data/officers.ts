@@ -7,7 +7,7 @@ import { getDb, type Tx } from '../db';
 import { portalOfficer } from '../db/schema';
 import { bootstrapAdmins } from '../env';
 import type { OfficerRole, Viewer } from '../types';
-import { ForbiddenError, recordEvent } from './shared';
+import { ForbiddenError, recordEvent, requireRole } from './shared';
 
 export type Officer = {
   email: string;
@@ -28,10 +28,6 @@ export type OfficerChange =
 /** Any fixed number: it names the lock that officer changes take turns on. */
 const OFFICER_LOCK = 72_451_903;
 
-function requireAdminRole(viewer: Viewer): void {
-  if (viewer.officer !== 'admin') throw new ForbiddenError();
-}
-
 /**
  * Runs one officer change at a time and checks inside that the viewer is still
  * an admin. Otherwise two admins could remove each other at the same moment.
@@ -40,7 +36,7 @@ async function changeOfficers(
   viewer: Viewer,
   change: (tx: Tx) => Promise<OfficerChange>,
 ): Promise<OfficerChange> {
-  requireAdminRole(viewer);
+  requireRole(viewer, 'admin');
   const db = await getDb();
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -72,7 +68,7 @@ async function whyKeep(
 }
 
 export async function listOfficers(viewer: Viewer): Promise<Officer[]> {
-  requireAdminRole(viewer);
+  requireRole(viewer, 'admin');
   const db = await getDb();
   const rows = await db
     .select()
@@ -118,7 +114,7 @@ export async function addOfficer(
   viewer: Viewer,
   input: OfficerInput,
 ): Promise<OfficerChange> {
-  requireAdminRole(viewer);
+  requireRole(viewer, 'admin');
   const parsed = officerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: 'invalid' };
   const { email, role, name } = parsed.data;

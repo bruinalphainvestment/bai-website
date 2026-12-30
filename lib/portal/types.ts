@@ -122,6 +122,9 @@ export const REVIEW_ROUNDS = [
 ] as const;
 export type ReviewRound = (typeof REVIEW_ROUNDS)[number];
 
+/** Characters in an officer's notes on one round. */
+export const MAX_NOTES = 10_000;
+
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const UPLOAD_TYPES = {
   pdf: 'application/pdf',

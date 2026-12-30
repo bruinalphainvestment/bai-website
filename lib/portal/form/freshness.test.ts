@@ -11,8 +11,9 @@ import {
   retryEmailAction,
 } from '@/app/apply/review/actions';
 
+import { getApplication } from '../data/applicants';
 import { getOrCreateDraft } from '../data/applications';
-import { getApplication, setStage } from '../data/review';
+import { setStage } from '../data/review';
 import type { Db } from '../db';
 import { makeCycle, makeViewer, PDF, useTestDb } from '../db/testing';
 import type { Viewer } from '../types';

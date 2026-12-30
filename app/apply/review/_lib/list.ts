@@ -3,7 +3,8 @@
  * and used by the list in the browser and, for someone who didn't come from
  * the list, by "previous" and "next" on the server, so both agree.
  */
-import type { ApplicationListItem } from '@/lib/portal/data/review';
+import type { ApplicationListItem } from '@/lib/portal/data/applicants';
+import { recordOf } from '@/lib/portal/record';
 import {
   REVIEW_ROUNDS,
   STAGES,
@@ -160,9 +161,7 @@ export function countStages(
     matching.filter((item) => item.stage === stage).length;
   return {
     all: matching.length,
-    byStage: Object.fromEntries(
-      STAGES.map((stage) => [stage, count(stage)]),
-    ) as Record<Stage, number>,
+    byStage: recordOf(STAGES, count),
   };
 }
 

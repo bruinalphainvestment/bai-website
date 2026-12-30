@@ -1,6 +1,6 @@
 'use client';
 
-import { OTHER_PREFIX } from '@/lib/portal/form/question-types';
+import { isOther, OTHER_PREFIX } from '@/lib/portal/form/question-types';
 import type { Question } from '@/lib/portal/types';
 
 import {
@@ -10,6 +10,7 @@ import {
   fieldId,
   GroupField,
   Help,
+  LabelText,
   SingleField,
   type FieldProps,
 } from './shell';
@@ -17,16 +18,8 @@ import {
 /** The select's value for "Other". No real option can be blank. */
 const OTHER_OPTION = ' ';
 
-function isOther(question: Question, choice: string): boolean {
-  return (
-    question.allowOther &&
-    !question.options.includes(choice) &&
-    choice.startsWith(OTHER_PREFIX.trimEnd())
-  );
-}
-
 /** What they typed after choosing "Other". */
-export function otherText(choice: string): string {
+function otherText(choice: string): string {
   return choice.slice(OTHER_PREFIX.length);
 }
 
@@ -260,10 +253,7 @@ export function ConfirmField(props: FieldProps<boolean>) {
           onBlur={onBlur}
         />
         <span className="min-w-0 font-semibold">
-          {question.label}
-          {question.required ? null : (
-            <span className="ap-optional"> (optional)</span>
-          )}
+          <LabelText question={question} />
         </span>
       </label>
       <Help question={question} />

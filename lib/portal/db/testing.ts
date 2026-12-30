@@ -2,12 +2,12 @@
 import { randomUUID } from 'node:crypto';
 
 import type { FileStore } from '../files/store';
+import { recordOf } from '../record';
 import type {
   Cycle,
   FormSection,
   OfficerRole,
   Question,
-  Stage,
   StageCopy,
   Viewer,
 } from '../types';
@@ -88,10 +88,7 @@ export function makeCycle(overrides: Partial<Cycle> = {}): Cycle {
     intro: null,
     sections: SECTIONS,
     confirmation: { heading: 'Done', body: 'Thanks' },
-    stages: Object.fromEntries(STAGES.map((stage) => [stage, copy])) as Record<
-      Stage,
-      StageCopy
-    >,
+    stages: recordOf(STAGES, () => copy),
     emails: {
       received: {
         subject: 'Got it, {{name}}',

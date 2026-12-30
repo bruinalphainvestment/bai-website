@@ -1,4 +1,5 @@
 import type { DraftState } from './draft-store';
+import { isSending } from './uploads';
 
 export type SaveLabel = { text: string; tone: 'calm' | 'done' | 'bad' };
 
@@ -17,7 +18,7 @@ export function saveLabel(state: DraftState): SaveLabel {
       ? { text: 'Not saved, trying again', tone: 'bad' }
       : { text: 'Can’t connect, trying again', tone: 'bad' };
   }
-  if (Object.values(state.uploads).some(({ progress }) => progress !== null)) {
+  if (Object.values(state.uploads).some(isSending)) {
     return { text: 'Uploading', tone: 'calm' };
   }
   switch (state.saving) {

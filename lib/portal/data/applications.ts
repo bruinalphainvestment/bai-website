@@ -7,6 +7,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { getDb, type Tx } from '../db';
 import { portalApplication, portalFile } from '../db/schema';
 import { deliverInBackground, queueEmails } from '../email';
+import { sameAnswers } from '../form/answers';
 import { cycleState } from '../form/cycle-state';
 import { validateAnswers } from '../form/validate';
 import type {
@@ -27,18 +28,14 @@ type Row = typeof portalApplication.$inferSelect;
  */
 export type MyApplication = {
   id: string;
-  cycleId: string;
   /** The live draft. */
   answers: Answers;
   /** Send it back with the next save. */
   version: number;
-  savedAt: string;
   /** The latest submission; null until there is one. */
   submittedAt: string | null;
   submittedAnswers: Answers | null;
   submittedForm: FormSection[] | null;
-  /** The draft has moved on since it was submitted. */
-  hasUnsubmittedChanges: boolean;
   /** The last stage an admin released; `applied` from the first submission. */
   releasedStage: Stage | null;
   /** When it was released; null while it is only `applied`. */
@@ -51,7 +48,7 @@ export type SaveInput = { answers: unknown; version: number };
 
 export type SaveResult =
   /** Saved. `errors` has fields that were cut or dropped. */
-  | { ok: true; version: number; savedAt: string; errors: FieldErrors }
+  | { ok: true; version: number; errors: FieldErrors }
   | { ok: false; reason: 'closed' | 'missing' }
   /** Someone saved a newer version, in another tab or on another device. */
   | { ok: false; reason: 'conflict'; application: MyApplication };
@@ -66,15 +63,6 @@ function isOpen(cycle: Cycle): boolean {
   return cycleState(cycle, new Date()) === 'open';
 }
 
-/** Drops empty answers: a draft keeps them and a submission doesn't. */
-function withoutEmpty(answers: Answers): Answers {
-  return Object.fromEntries(
-    Object.entries(answers).filter(
-      ([, value]) => value !== false && (value === true || value.length > 0),
-    ),
-  );
-}
-
 /** Built field by field, so a new column stays private until someone adds it here. */
 async function toMine(tx: Tx, row: Row): Promise<MyApplication> {
   const files = await tx
@@ -83,19 +71,11 @@ async function toMine(tx: Tx, row: Row): Promise<MyApplication> {
     .where(eq(portalFile.applicationId, row.id));
   return {
     id: row.id,
-    cycleId: row.cycleId,
     answers: row.answers,
     version: row.version,
-    savedAt: row.savedAt.toISOString(),
     submittedAt: row.submittedAt?.toISOString() ?? null,
     submittedAnswers: row.submittedAnswers,
     submittedForm: row.submittedForm,
-    hasUnsubmittedChanges:
-      row.submittedAnswers !== null &&
-      !isDeepStrictEqual(
-        withoutEmpty(row.answers),
-        withoutEmpty(row.submittedAnswers),
-      ),
     releasedStage: row.releasedStage,
     releasedAt: row.releasedAt?.toISOString() ?? null,
     files: Object.fromEntries(files.map((file) => [file.id, toFileInfo(file)])),
@@ -224,13 +204,8 @@ export async function saveDraft(
       validateAnswers(cycle.sections, input.answers, 'draft'),
     );
     if (row.version !== input.version) {
-      return isDeepStrictEqual(row.answers, answers)
-        ? {
-            ok: true,
-            version: row.version,
-            savedAt: row.savedAt.toISOString(),
-            errors,
-          }
+      return sameAnswers(row.answers, answers)
+        ? { ok: true, version: row.version, errors }
         : {
             ok: false,
             reason: 'conflict',
@@ -238,13 +213,12 @@ export async function saveDraft(
           };
     }
 
-    const savedAt = new Date();
     const version = row.version + 1;
     await tx
       .update(portalApplication)
-      .set({ answers, version, savedAt })
+      .set({ answers, version, savedAt: new Date() })
       .where(eq(portalApplication.id, row.id));
-    return { ok: true, version, savedAt: savedAt.toISOString(), errors };
+    return { ok: true, version, errors };
   });
 }
 
@@ -274,9 +248,11 @@ export async function submit(
     );
     const isValid = Object.keys(errors).length === 0;
     const isAnswered =
-      isValid && isDeepStrictEqual(row.submittedAnswers, answers);
+      isValid &&
+      row.submittedAnswers !== null &&
+      sameAnswers(row.submittedAnswers, answers);
     if (row.version !== input.version) {
-      const isRepeat = isAnswered && isDeepStrictEqual(row.answers, answers);
+      const isRepeat = isAnswered && sameAnswers(row.answers, answers);
       const application = await toMine(tx, row);
       return isRepeat
         ? { ok: true, application }
@@ -292,7 +268,7 @@ export async function submit(
       row.applicantName === viewer.name &&
       row.applicantEmail === viewer.email;
     if (isSubmitted) {
-      if (isDeepStrictEqual(withoutEmpty(row.answers), answers)) {
+      if (sameAnswers(row.answers, answers)) {
         return { ok: true, application: await toMine(tx, row) };
       }
       // The draft had moved on and is now back at what was submitted.

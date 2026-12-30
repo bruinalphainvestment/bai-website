@@ -11,8 +11,15 @@ import {
   PDF,
   useTestDb,
 } from '../db/testing';
+import { hasUnsubmittedChanges } from '../form/progress';
 import type { Cycle, Viewer } from '../types';
-import { getMine, getOrCreateDraft, saveDraft, submit } from './applications';
+import {
+  getMine,
+  getOrCreateDraft,
+  saveDraft,
+  submit,
+  type MyApplication,
+} from './applications';
 import { getReadableFile, uploadFile } from './files';
 import { saveReview, setStage } from './review';
 
@@ -40,6 +47,15 @@ async function upload(viewer: Viewer, cycle: Cycle, questionKey = 'resume') {
   });
   if (!result.ok) throw new Error(result.reason);
   return result.file;
+}
+
+/** As the applicant's pages ask it. */
+function hasChanges(cycle: Cycle, mine: MyApplication): boolean {
+  return hasUnsubmittedChanges(
+    cycle.sections,
+    mine.answers,
+    mine.submittedAnswers,
+  );
 }
 
 describe('drafts', () => {
@@ -212,9 +228,9 @@ describe('submitting', () => {
           submittedAnswers: { why: 'yes' },
           submittedForm: cycle.sections,
           releasedStage: 'applied',
-          hasUnsubmittedChanges: false,
         },
       });
+      expect(result.ok && hasChanges(cycle, result.application)).toBe(false);
     }
     const events = await db
       .select()
@@ -234,11 +250,12 @@ describe('submitting', () => {
     const { applicant } = await start(cycle);
     await submit(applicant, cycle, { answers: { why: 'v1' }, version: 0 });
     await saveDraft(applicant, cycle, { answers: { why: 'v2' }, version: 1 });
-    expect(await getMine(applicant, cycle.id)).toMatchObject({
+    const mine = await getMine(applicant, cycle.id);
+    expect(mine).toMatchObject({
       answers: { why: 'v2' },
       submittedAnswers: { why: 'v1' },
-      hasUnsubmittedChanges: true,
     });
+    expect(mine && hasChanges(cycle, mine)).toBe(true);
     const again = { answers: { why: 'v2' }, version: 2 };
     expect(await submit(applicant, cycle, again)).toMatchObject({
       ok: true,
@@ -267,27 +284,49 @@ describe('submitting', () => {
     const before = await stored();
     const again = { answers: { why: 'v1', sample: '' }, version: 1 };
     for (let times = 0; times < 3; times++) {
-      expect(await submit(applicant, cycle, again)).toMatchObject({
-        ok: true,
-        application: { version: 1, hasUnsubmittedChanges: false },
-      });
+      const result = await submit(applicant, cycle, again);
+      expect(result).toMatchObject({ ok: true, application: { version: 1 } });
+      expect(result.ok && hasChanges(cycle, result.application)).toBe(false);
     }
     expect(await stored()).toEqual(before);
 
     // Going back to what was submitted changes the draft and nothing else.
     await saveDraft(applicant, cycle, { answers: { why: 'v2' }, version: 1 });
-    expect(
-      await submit(applicant, cycle, { answers: { why: 'v1' }, version: 2 }),
-    ).toMatchObject({
+    const back = await submit(applicant, cycle, {
+      answers: { why: 'v1' },
+      version: 2,
+    });
+    expect(back).toMatchObject({
       ok: true,
       application: {
         version: 3,
         answers: { why: 'v1' },
         submittedAt: before.rows[0]?.submittedAt?.toISOString(),
-        hasUnsubmittedChanges: false,
       },
     });
+    expect(back.ok && hasChanges(cycle, back.application)).toBe(false);
     expect((await stored()).events).toEqual(before.events);
+  });
+
+  it('writes nothing for a repeat with an optional box left unticked', async () => {
+    const [section] = makeCycle().sections;
+    const [why] = section?.questions ?? [];
+    if (!section || !why) throw new Error('no question');
+    const box = {
+      ...why,
+      key: 'box',
+      type: 'confirm' as const,
+      required: false,
+    };
+    const cycle = makeCycle({
+      sections: [{ ...section, questions: [why, box] }],
+    });
+    const { applicant } = await start(cycle);
+    const answers = { why: 'v1', box: false };
+    await submit(applicant, cycle, { answers, version: 0 });
+    expect(
+      await submit(applicant, cycle, { answers, version: 1 }),
+    ).toMatchObject({ ok: true, application: { version: 1 } });
   });
 
   it('counts as new with another form, or for someone whose address changed', async () => {
@@ -325,9 +364,8 @@ describe('submitting', () => {
       answers: { why: 'v1', resume: '' },
       version: 1,
     });
-    expect(await getMine(applicant, cycle.id)).toMatchObject({
-      hasUnsubmittedChanges: false,
-    });
+    const mine = await getMine(applicant, cycle.id);
+    expect(mine && hasChanges(cycle, mine)).toBe(false);
   });
 });
 

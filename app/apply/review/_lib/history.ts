@@ -1,4 +1,4 @@
-import type { ApplicationDetail, Review } from '@/lib/portal/data/review';
+import type { ApplicationDetail, Review } from '@/lib/portal/data/applicants';
 import {
   REVIEW_ROUNDS,
   STAGES,

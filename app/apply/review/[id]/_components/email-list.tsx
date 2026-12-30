@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from 'react';
 
-import type { ApplicationDetail } from '@/lib/portal/data/review';
+import type { ApplicationDetail } from '@/lib/portal/data/applicants';
+import { formatDayAndTime } from '@/lib/portal/format';
 import type { Stage } from '@/lib/portal/types';
 
 import { retryEmailAction, type RetryResult } from '../../actions';
-import { formatDayAndTime } from '../../_lib/format';
 
 type Email = ApplicationDetail['emails'][number];
 

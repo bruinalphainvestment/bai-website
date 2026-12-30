@@ -3,8 +3,8 @@
 import { useState } from 'react';
 
 import { signInWithGoogle } from '@/lib/portal/auth-client';
+import { pacificMoment } from '@/lib/portal/format';
 
-import { pacificMoment } from '../../_components/format';
 import { Link } from '../../_components/link';
 import type { DraftState, DraftStore } from '../_lib/draft-store';
 

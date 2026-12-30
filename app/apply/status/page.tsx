@@ -4,6 +4,8 @@ import { requireViewer } from '@/lib/portal/access';
 import { getMine, type MyApplication } from '@/lib/portal/data/applications';
 import { cycleState } from '@/lib/portal/form/cycle-state';
 import { loadPortal } from '@/lib/portal/form/load';
+import { hasUnsubmittedChanges, progressOf } from '@/lib/portal/form/progress';
+import { count, pacificMoment } from '@/lib/portal/format';
 import type {
   Answers,
   Cycle,
@@ -13,8 +15,6 @@ import type {
 } from '@/lib/portal/types';
 
 import { AnswerList } from '../_components/answer-list';
-import { hasUnsubmittedChanges, progressOf } from '../_components/answers';
-import { count, pacificMoment } from '../_components/format';
 import { ArrowIcon, ChevronIcon } from '../_components/icons';
 import { Link } from '../_components/link';
 import { RisingPath, type PathStep } from '../_components/rising-path';

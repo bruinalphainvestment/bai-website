@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { MyReview } from '@/lib/portal/data/review';
+
 import {
   applyEdit,
   changesToSend,
@@ -11,7 +13,6 @@ import {
   type Changes,
   type Draft,
 } from './draft';
-import type { MyReview } from './load';
 
 /** `second` orders the versions. */
 const stored = (

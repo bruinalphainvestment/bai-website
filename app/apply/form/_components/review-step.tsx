@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { isEmpty } from '@/lib/portal/form/answers';
+import { count, pacificMoment } from '@/lib/portal/format';
 import type { FieldErrors, FormSection } from '@/lib/portal/types';
 
 import { AnswerList } from '../../_components/answer-list';
-import { isEmpty } from '../../_components/answers';
-import { count, pacificMoment } from '../../_components/format';
 import { Link } from '../../_components/link';
 import type { DraftState, SubmitOutcome } from '../_lib/draft-store';
 import type { Step } from './step-nav';

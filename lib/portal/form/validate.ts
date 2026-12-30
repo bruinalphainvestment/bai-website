@@ -4,6 +4,7 @@
  *
  * It cannot know who owns an uploaded file. The server must check that.
  */
+import { count } from '../format';
 import type {
   Answers,
   AnswerValue,
@@ -11,7 +12,8 @@ import type {
   FormSection,
   Question,
 } from '../types';
-import { OTHER_PREFIX } from './question-types';
+import { isEmpty } from './answers';
+import { isOther, OTHER_PREFIX } from './question-types';
 import { parseWebUrl } from './web-url';
 
 export type ValidationMode = 'draft' | 'submit';
@@ -33,10 +35,6 @@ function isBlank(text: string): boolean {
 
 export function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => !isBlank(word)).length;
-}
-
-function words(count: number): string {
-  return count === 1 ? '1 word' : `${count} words`;
 }
 
 /** Postgres refuses NUL and half of a surrogate pair inside JSON. */
@@ -88,12 +86,12 @@ function isPhone(text: string): boolean {
 
 function wordLimitError(question: Question, text: string): string | undefined {
   const { minWords, maxWords } = question;
-  const count = countWords(text);
-  if (minWords !== null && count < minWords) {
-    return `Write at least ${words(minWords)}. You have ${count}.`;
+  const written = countWords(text);
+  if (minWords !== null && written < minWords) {
+    return `Write at least ${count(minWords, 'word')}. You have ${written}.`;
   }
-  if (maxWords !== null && count > maxWords) {
-    return `Cut this to ${words(maxWords)} or fewer. You have ${count}.`;
+  if (maxWords !== null && written > maxWords) {
+    return `Cut this to ${count(maxWords, 'word')} or fewer. You have ${written}.`;
   }
   return undefined;
 }
@@ -164,14 +162,6 @@ function checkText(
   return isBlank(text)
     ? {}
     : checkFormat(question, plainText(question.type, text));
-}
-
-function isOther(question: Question, choice: string): boolean {
-  return (
-    question.allowOther &&
-    !question.options.includes(choice) &&
-    choice.startsWith(OTHER_PREFIX.trimEnd())
-  );
 }
 
 /** One choice. An option that was removed from the form has no value. */
@@ -281,14 +271,6 @@ function checkValue(
   }
 }
 
-function isEmptyAnswer(value: AnswerValue | undefined): boolean {
-  return (
-    value === undefined ||
-    value === false ||
-    (typeof value !== 'boolean' && value.length === 0)
-  );
-}
-
 /**
  * Returns the answers that belong to this form, cleaned, and what is wrong.
  *
@@ -319,7 +301,7 @@ export function validateAnswers(
     const raw = Object.hasOwn(input, key) ? input[key] : undefined;
     const checked = checkValue(question, raw, mode) ?? {};
     const { value } = checked;
-    const empty = isEmptyAnswer(value);
+    const empty = isEmpty(value);
 
     if (
       value !== undefined &&

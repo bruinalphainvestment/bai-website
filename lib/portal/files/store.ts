@@ -33,7 +33,7 @@ function blobStore(token: string): FileStore {
 }
 
 /** Files under .portal-dev/, for work without a Blob store. */
-export function diskStore(root: string): FileStore {
+function diskStore(root: string): FileStore {
   const resolve = (pathname: string) => {
     const file = path.resolve(root, pathname);
     if (!file.startsWith(path.resolve(root) + path.sep)) {

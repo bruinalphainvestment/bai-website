@@ -1,7 +1,6 @@
 import type { FileInfo } from '@/lib/portal/data/shared';
+import { formatSize } from '@/lib/portal/format';
 import { UPLOAD_TYPES } from '@/lib/portal/types';
-
-import { formatSize } from '../../_lib/format';
 
 /** Browsers show a PDF; a Word file can only be downloaded. */
 export function isPdf(file: FileInfo): boolean {

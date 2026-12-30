@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 
+import { formatDayAndTime } from '@/lib/portal/format';
 import { STAGES, type Stage } from '@/lib/portal/types';
 
 import { setStageAction } from '../../actions';
-import { formatDayAndTime } from '../../_lib/format';
 
 /** Moves the applicant internally, and says what they can see right now. */
 export function StageControl({

@@ -1,8 +1,8 @@
-import { loadContactEmail } from '@/app/apply/_components/contact-email';
-import { loadCurrentCycle } from '@/app/apply/form/_lib/handle';
-import { checkViewer, isSameOrigin, jsonError } from '@/lib/portal/access';
+import { checkViewer } from '@/lib/portal/access';
 import { uploadFile, type UploadResult } from '@/lib/portal/data/files';
 import { readLimitedForm } from '@/lib/portal/files/read-form';
+import { loadContactEmail, loadCurrentCycle } from '@/lib/portal/form/current';
+import { isSameOrigin, json, jsonError } from '@/lib/portal/http';
 import { MAX_UPLOAD_BYTES } from '@/lib/portal/types';
 
 type Refusal = Exclude<
@@ -66,8 +66,5 @@ export async function POST(request: Request): Promise<Response> {
       ? jsonError(409, `You’ve reached the limit for uploads. ${help}`)
       : jsonError(503, `We can’t take uploads right now. ${help}`);
   }
-  return Response.json(
-    { file: result.file },
-    { status: 201, headers: { 'Cache-Control': 'private, no-store' } },
-  );
+  return json({ file: result.file }, 201);
 }

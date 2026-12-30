@@ -3,19 +3,19 @@
 import { useState } from 'react';
 
 import { countWords } from '@/lib/portal/form/validate';
+import { count } from '@/lib/portal/format';
 import type { FieldErrors, FormSection, Question } from '@/lib/portal/types';
 
-import { isEmpty } from '../../_components/answers';
-import { count } from '../../_components/format';
 import { ArrowIcon } from '../../_components/icons';
 import type { DraftState, DraftStore } from '../_lib/draft-store';
-import { fieldId } from './fields/shell';
+import { isSending } from '../_lib/uploads';
+import { goToField } from './fields/shell';
 import { QuestionField } from './question-field';
 
 /** Mistakes worth pointing out as soon as someone leaves the field. */
 function isWorthSayingEarly(question: Question, state: DraftState): boolean {
   const value = state.answers[question.key];
-  if (isEmpty(value) || typeof value !== 'string') return false;
+  if (typeof value !== 'string' || value === '') return false;
   switch (question.type) {
     case 'email':
     case 'phone':
@@ -56,14 +56,12 @@ export function SectionStep({
 }) {
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const { questions } = section;
-  const uploading = questions.some(
-    ({ key }) => state.uploads[key] && state.uploads[key].progress !== null,
-  );
+  const uploading = questions.some(({ key }) => isSending(state.uploads[key]));
   const wrong = questions.filter(
     ({ key }) =>
       (problems[key] || state.serverErrors[key]) &&
       // An upload on its way is as good as an answer.
-      !(state.uploads[key] && state.uploads[key].progress !== null),
+      !isSending(state.uploads[key]),
   );
 
   function handleContinue() {
@@ -74,13 +72,7 @@ export function SectionStep({
     }
     onCheck();
     // The errors have to be on the page before focus lands beside one.
-    requestAnimationFrame(() => {
-      const field = document.getElementById(fieldId(first.key));
-      field?.focus({ preventScroll: true });
-      (field?.closest('[data-question]') ?? field)?.scrollIntoView({
-        block: 'start',
-      });
-    });
+    requestAnimationFrame(() => goToField(first.key));
   }
 
   return (

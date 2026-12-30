@@ -3,11 +3,12 @@
 import { useState } from 'react';
 
 import type { FileInfo } from '@/lib/portal/data/shared';
+import { fileSize } from '@/lib/portal/format';
 import { UPLOAD_TYPES } from '@/lib/portal/types';
 
-import { fileSize } from '../../../_components/format';
 import { FileIcon } from '../../../_components/icons';
-import type { DraftStore, Upload } from '../../_lib/draft-store';
+import type { DraftStore } from '../../_lib/draft-store';
+import { isSending, type Upload } from '../../_lib/uploads';
 import { describedBy, fieldId, SingleField, type FieldProps } from './shell';
 
 const ACCEPT = ['.pdf', '.docx', ...Object.values(UPLOAD_TYPES)].join(',');
@@ -25,14 +26,13 @@ export function FileField({
 }) {
   const { question } = props;
   const { key } = question;
-  const isSending = upload !== undefined && upload.progress !== null;
   const error = upload?.error ?? props.error;
   // Nobody is focused on this field when an upload fails, so say it.
   const announceError = props.announceError || Boolean(upload?.error);
 
   return (
     <SingleField question={question} error={error} announceError={announceError}>
-      {isSending ? (
+      {isSending(upload) ? (
         <Sending
           id={fieldId(key)}
           upload={upload}
@@ -71,7 +71,7 @@ export function FileField({
         />
       )}
       <p role="status" className="sr-only">
-        {isSending
+        {isSending(upload)
           ? `Uploading ${upload.name}`
           : file
             ? `${file.filename} uploaded`

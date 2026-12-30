@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MyReview } from '@/lib/portal/data/review';
+
 import type { Changes } from './draft';
-import type { MyReview } from './load';
 import {
   createReviewStore,
   pickNewest,

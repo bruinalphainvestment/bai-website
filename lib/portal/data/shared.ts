@@ -4,12 +4,19 @@ import { z } from 'zod';
 
 import type { Tx } from '../db';
 import { portalEvent, portalFile } from '../db/schema';
+import type { Viewer } from '../types';
 
 /** The caller isn't allowed to do this. Pages check first, so reaching it is a bug or an attack. */
 export class ForbiddenError extends Error {
   constructor() {
     super('Not allowed');
     this.name = 'ForbiddenError';
+  }
+}
+
+export function requireRole(viewer: Viewer, role: 'officer' | 'admin'): void {
+  if (role === 'admin' ? viewer.officer !== 'admin' : !viewer.officer) {
+    throw new ForbiddenError();
   }
 }
 

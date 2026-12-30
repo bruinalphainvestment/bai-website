@@ -30,6 +30,18 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 | `/api/portal/files`  | signed in | Upload; `/api/portal/files/[id]` serves one file               |
 | `/api/portal/export` | officers  | CSV                                                            |
 
+## Where the code is
+
+| Where                           | What                                                                                                                                                    |
+| :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lib/portal/data/`              | Every query. `applications.ts` is the applicant's own; for officers, `applicants.ts` reads, `review.ts` writes scores and stages, `release.ts` releases |
+| `lib/portal/form/`              | The form: `current.ts` loads the cycle, `validate.ts` checks answers, `answers.ts` compares them, `progress.ts` says how far along someone is           |
+| `lib/portal/format.ts`          | How dates, counts and sizes are written                                                                                                                 |
+| `app/apply/form/_lib/`          | Autosave in the browser: `draft-store.ts` decides what to send, `writes.ts` and `merge.ts` say what a reply means, `uploads.ts` sends files             |
+| `app/apply/form/_lib/handle.ts` | Autosave on the server, with `answer-write.ts`                                                                                                          |
+| `app/apply/review/_lib/`        | The officers' pages: `review-store.ts` saves reviews, `draft.ts` joins two versions, `load.ts` leaves out what an officer may not see yet               |
+| `app/apply/_lib/`               | Signing out, and what is kept in the browser tab until it is saved                                                                                      |
+
 ## Rules the code keeps
 
 1. **Every** server action, route handler and portal page checks access itself, through `lib/portal/access.ts`. Middleware is routing, not security.
@@ -66,6 +78,6 @@ Browsers never keep a file (`no-store`), because applicants use shared computers
 - `bun run dev:portal` runs it at `http://apply.localhost:3000` with a database in `.portal-dev/`, sign-in by email and password, and a sample cycle. `PORTAL_FIXTURE=upcoming|open|closed` picks its state. These switches work only at a localhost address, never on Vercel.
 - `bun run test` runs the unit tests against an in-memory Postgres. `bunx playwright test -c playwright.portal.config.ts` runs the browser tests.
 - After changing `lib/portal/db/schema.ts`: `bunx drizzle-kit generate`, commit the new file in `drizzle/`, then run `bun run portal:migrate` with the production `DATABASE_URL_UNPOOLED` before deploying.
-- Page views may use the cached copy of the cycle. The form's own requests use `loadCurrentCycle()`, which shares a fresh read (`{ fresh: 'shared' }`). Anything that sends emails uses `loadCycle(id, { fresh: true })`, so that it never sends old wording.
+- Page views may use the cached copy of the cycle. The form's own requests use `loadCurrentCycle()`, which shares a fresh read (`{ fresh: 'shared' }`). Anything that sends emails uses `loadCurrentCycle({ fresh: true })`, or `loadCycle(id, { fresh: true })` for an older cycle, so that it never sends old wording.
 - `bun run portal:delete-person -- --email <email>` deletes one person's data when they ask. The procedure is in [HANDOFF.md](./HANDOFF.md#deleting-someones-application-data).
 - The CSV gives times in Pacific time, like the pages.

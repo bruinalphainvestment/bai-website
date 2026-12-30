@@ -2,11 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import {
-  isSameOrigin,
-  jsonError,
-  viewerFromHeaders,
-} from '@/lib/portal/access';
+import { viewerFromHeaders } from '@/lib/portal/access';
 import {
   getMine,
   type MyApplication,
@@ -14,7 +10,8 @@ import {
   type SaveResult,
   type SubmitResult,
 } from '@/lib/portal/data/applications';
-import { loadCycle, loadPortal } from '@/lib/portal/form/load';
+import { loadCurrentCycle } from '@/lib/portal/form/current';
+import { isSameOrigin, json, jsonError } from '@/lib/portal/http';
 import type { Cycle, Viewer } from '@/lib/portal/types';
 
 import { answerWrite, cycleNow } from './answer-write';
@@ -37,23 +34,6 @@ const writeSchema = latestSchema.extend({
 });
 
 /**
- * The current cycle, with dates and questions at most 15 seconds old. Which
- * cycle that is comes from the cached portal page. Every save asks, so the
- * reads are shared.
- */
-export async function loadCurrentCycle(): Promise<Cycle | null> {
-  const { cycle } = await loadPortal();
-  return cycle && loadCycle(cycle.id, { fresh: 'shared' });
-}
-
-function reply(body: object, status = 200): Response {
-  return Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  });
-}
-
-/**
  * What every request from the form has in common: who is asking, a sane body,
  * and the cycle, which never comes from the browser.
  *
@@ -73,7 +53,7 @@ async function handle<Body extends { account: string }>(
 ): Promise<Response> {
   if (!isSameOrigin(request)) return jsonError(403, 'Not allowed.');
   const viewer = await viewerFromHeaders(request.headers);
-  if (!viewer) return reply({ ok: false, reason: 'signedOut' }, 401);
+  if (!viewer) return json({ ok: false, reason: 'signedOut' }, 401);
 
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
     return jsonError(413, 'Too large.');
@@ -81,16 +61,16 @@ async function handle<Body extends { account: string }>(
   const body = schema.safeParse(await request.json().catch(() => null));
   if (!body.success) return jsonError(400, 'Not understood.');
   if (body.data.account !== viewer.userId) {
-    return reply({ ok: false, reason: 'account' }, 409);
+    return json({ ok: false, reason: 'account' }, 409);
   }
 
   const cycle = await loadCurrentCycle();
-  if (!cycle) return reply({ ok: false, reason: 'missing' });
+  if (!cycle) return json({ ok: false, reason: 'missing' });
   // Before reading the application: "closed" must mean that it is final.
   const now = cycleNow(cycle);
   const mine = await getMine(viewer, cycle.id);
-  if (!mine) return reply({ ok: false, reason: 'missing' });
-  return reply({ ...now, ...(await answer(viewer, cycle, mine, body.data)) });
+  if (!mine) return json({ ok: false, reason: 'missing' });
+  return json({ ...now, ...(await answer(viewer, cycle, mine, body.data)) });
 }
 
 /** Saving and submitting. */

@@ -11,10 +11,11 @@
  */
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 
+import { sameAnswers } from '@/lib/portal/form/answers';
+import { asSubmitted } from '@/lib/portal/form/progress';
 import { validateAnswers } from '@/lib/portal/form/validate';
 import type { Answers, FormSection } from '@/lib/portal/types';
 
-import { asSubmitted, sameAnswers } from '../../_components/answers';
 import type { SubmitOutcome } from './draft-store';
 import { saveLabel } from './save-label';
 import {

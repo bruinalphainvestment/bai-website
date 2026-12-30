@@ -2,8 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
+import type { MyReview } from '@/lib/portal/data/review';
+
 import type { Content } from '../../_lib/draft';
-import type { MyReview } from '../../_lib/load';
 import {
   edit,
   getLocal,

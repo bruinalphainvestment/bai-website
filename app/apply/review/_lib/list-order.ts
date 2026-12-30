@@ -1,3 +1,5 @@
+import { KEY_PREFIX, tabStorage } from '../../_lib/tab-storage';
+
 /**
  * The order of the list as the officer left it. Scoring someone re-sorts the
  * list, so "next" follows this copy, or it would lead somewhere unexpected.
@@ -9,8 +11,9 @@ type ListOrder = {
   ids: string[];
 };
 
-const KEY = 'bai-review-order';
+const KEY = `${KEY_PREFIX}review-order`;
 const listeners = new Set<() => void>();
+/** Undefined until it has been read from storage. */
 let order: ListOrder | null | undefined;
 
 export function subscribeToOrder(listener: () => void): () => void {
@@ -20,24 +23,12 @@ export function subscribeToOrder(listener: () => void): () => void {
 
 /** The ids as they were, or null when this applicant wasn't in that list. */
 export function getOrder(search: string, id: string): string[] | null {
-  if (order === undefined) {
-    try {
-      order = JSON.parse(
-        sessionStorage.getItem(KEY) ?? 'null',
-      ) as ListOrder | null;
-    } catch {
-      order = null;
-    }
-  }
+  if (order === undefined) order = tabStorage.readJson(KEY) as ListOrder | null;
   return order?.search === search && order.ids.includes(id) ? order.ids : null;
 }
 
 export function freezeOrder(next: ListOrder): void {
   order = next;
-  try {
-    sessionStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    // Storage is off, so a reload takes the order the list has then.
-  }
+  tabStorage.write(KEY, JSON.stringify(next));
   for (const listener of listeners) listener();
 }

@@ -11,16 +11,16 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { hasUnsubmittedChanges } from '@/lib/portal/form/progress';
 import { validateAnswers } from '@/lib/portal/form/validate';
+import { pacificDay, pacificMoment, pacificTime } from '@/lib/portal/format';
 import type { FormSection } from '@/lib/portal/types';
 
-import { hasUnsubmittedChanges } from '../../_components/answers';
-import { pacificDay, pacificMoment, pacificTime } from '../../_components/format';
 import type { DraftSource, DraftState } from '../_lib/draft-store';
 import { draftStoreFor } from '../_lib/draft-stores';
 import { ClashDialog } from './clash-dialog';
 import { DoneStep } from './done-step';
-import { fieldId } from './fields/shell';
+import { goToField } from './fields/shell';
 import { Interruption } from './interruption';
 import { ReviewStep } from './review-step';
 import { SaveAnnouncer, SaveStatus } from './save-status';
@@ -249,14 +249,9 @@ function useStep(sections: FormSection[], start: () => Step) {
       isFirst.current = false;
       return;
     }
-    const field =
-      target.current && document.getElementById(fieldId(target.current));
+    const questionKey = target.current;
     target.current = null;
-    if (field) {
-      field.focus({ preventScroll: true });
-      field.closest('[data-question]')?.scrollIntoView({ block: 'start' });
-      return;
-    }
+    if (questionKey && goToField(questionKey)) return;
     window.scrollTo(0, 0);
     document.getElementById('step-heading')?.focus({ preventScroll: true });
   }, [step]);

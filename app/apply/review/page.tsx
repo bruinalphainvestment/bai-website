@@ -6,6 +6,7 @@ import { getMine } from '@/lib/portal/data/applications';
 import { storageNotice } from '@/lib/portal/data/usage';
 import { emailConfig } from '@/lib/portal/env';
 import { loadPortal } from '@/lib/portal/form/load';
+import { count } from '@/lib/portal/format';
 
 import { ApplicantList } from './_components/applicant-list';
 import { EmailNotice } from './_components/email-notice';
@@ -67,8 +68,7 @@ export default async function ReviewPage({
                 href="/review/release"
                 className="rv-button rv-button-primary"
               >
-                Release {unreleased}{' '}
-                {unreleased === 1 ? 'decision' : 'decisions'}
+                Release {count(unreleased, 'decision')}
               </Link>
             ) : null}
           </div>

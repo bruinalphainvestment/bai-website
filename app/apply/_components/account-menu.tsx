@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
-import { saveBackupsOnSignOut } from './form-backups';
+import {
+  saveAnswersOnSignOut,
+  saveReviewsOnSignOut,
+} from '../_lib/save-on-sign-out';
+import { signOut } from '../_lib/sign-out';
 import { Link } from './link';
-import { saveReviewsOnSignOut } from './officer-drafts';
-import { signOut } from './sign-out';
+import { useMenu } from './use-menu';
 
 type MenuLink = { href: string; label: string; isActive: boolean };
 
@@ -25,37 +28,17 @@ export function AccountMenu({
   /** Shown here only on small screens, where the bar has no room for them. */
   links: MenuLink[];
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, rootRef, buttonRef } = useMenu();
   const [signOutState, setSignOutState] = useState<
     'idle' | 'busy' | 'unsaved' | 'failed'
   >('idle');
-  const rootRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
-  useEffect(() => saveBackupsOnSignOut(userId), [userId]);
+  useEffect(() => saveAnswersOnSignOut(userId), [userId]);
   useEffect(
     () => (isOfficer ? saveReviewsOnSignOut(userId) : undefined),
     [userId, isOfficer],
   );
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
 
   async function handleSignOut() {
     if (signOutState === 'busy') return;

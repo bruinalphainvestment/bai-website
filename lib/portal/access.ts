@@ -11,6 +11,7 @@ import { getAuth } from './auth';
 import { getDb } from './db';
 import { portalOfficer } from './db/schema';
 import { bootstrapAdmins } from './env';
+import { jsonError } from './http';
 import type { OfficerRole, Viewer } from './types';
 
 /** A viewer who has been checked to be an officer, or an admin. */
@@ -85,14 +86,6 @@ export async function requireAdmin(): Promise<AdminViewer> {
 
 // ─── Route handlers ──────────────────────────────────────────────────────────
 
-/** A JSON error that no cache may keep. */
-export function jsonError(status: number, error: string): Response {
-  return Response.json(
-    { error },
-    { status, headers: { 'Cache-Control': 'private, no-store' } },
-  );
-}
-
 type Checked<T> =
   | { viewer: T; response?: undefined }
   | { viewer?: undefined; response: Response };
@@ -113,25 +106,4 @@ export async function checkOfficer(
   return isOfficer(viewer)
     ? { viewer }
     : { response: jsonError(404, 'Not found.') };
-}
-
-export async function checkAdmin(
-  request: Request,
-): Promise<Checked<AdminViewer>> {
-  const { viewer, response } = await checkViewer(request);
-  if (response) return { response };
-  return isAdmin(viewer)
-    ? { viewer }
-    : { response: jsonError(404, 'Not found.') };
-}
-
-/**
- * True when a write came from the portal's own pages. The session cookie is
- * SameSite=Lax, which still lets other subdomains of the club's site send it.
- */
-export function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get('origin');
-  const host = request.headers.get('host');
-  if (!origin || !host || !URL.canParse(origin)) return false;
-  return new URL(origin).host === host.toLowerCase();
 }

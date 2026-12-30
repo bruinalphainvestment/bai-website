@@ -16,7 +16,7 @@ import { getDb, type Db, type Tx } from '../db';
 import { portalFile, portalTransfer } from '../db/schema';
 import { uploadLimitOverride } from '../env';
 import type { Viewer } from '../types';
-import { ForbiddenError } from './shared';
+import { requireRole } from './shared';
 
 /**
  * What the portal takes from the file store. Vercel's free plan allows 2,000
@@ -196,7 +196,7 @@ export type StorageNotice = {
 export async function storageNotice(
   viewer: Viewer,
 ): Promise<StorageNotice | null> {
-  if (!viewer.officer) throw new ForbiddenError();
+  requireRole(viewer, 'officer');
   const usage = await readUsage(await getDb());
   const all: StorageNotice[] = [
     { kind: 'uploads', used: usage.uploads, limit: maxUploads() },

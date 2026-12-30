@@ -1,5 +1,6 @@
-import { checkOfficer, isSameOrigin, jsonError } from '@/lib/portal/access';
+import { checkOfficer } from '@/lib/portal/access';
 import { saveReview, type ReviewInput } from '@/lib/portal/data/review';
+import { isSameOrigin, json, jsonError } from '@/lib/portal/http';
 
 const STATUS = { invalid: 400, missing: 404, conflict: 409 } as const;
 
@@ -34,12 +35,11 @@ export async function PUT(
   if (account !== viewer.userId) return jsonError(409, 'account');
 
   const result = await saveReview(viewer, { ...input, applicationId: id });
-  const headers = { 'Cache-Control': 'private, no-store' };
-  if (result.ok) return Response.json({ review: result.review }, { headers });
-  return Response.json(
+  if (result.ok) return json({ review: result.review });
+  return json(
     result.reason === 'conflict'
       ? { error: result.reason, review: result.review }
       : { error: result.reason },
-    { status: STATUS[result.reason], headers },
+    STATUS[result.reason],
   );
 }

@@ -5,9 +5,7 @@
  * Nothing here says "saved" by itself. A part is saved when it is what the
  * server had last, and nothing with an unknown fate could have changed that.
  */
-import type { MyReview } from './load';
-
-export const MAX_NOTES = 10_000;
+import type { MyReview } from '@/lib/portal/data/review';
 
 export type Content = { score: number | null; notes: string };
 export type Changes = Partial<Content>;

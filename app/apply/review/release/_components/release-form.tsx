@@ -1,26 +1,18 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
-import type { ReleaseResult } from '@/lib/portal/data/review';
-import type { Stage, StageCopy } from '@/lib/portal/types';
+import { count, people } from '@/lib/portal/format';
+import type { Stage } from '@/lib/portal/types';
 
 import { releaseAction } from '../../actions';
-import { people } from '../../_lib/format';
-
-type Person = {
-  id: string;
-  name: string;
-  email: string;
-  /** What they see now. */
-  sees: string | null;
-};
-type Group = { stage: Stage; copy: StageCopy; people: Person[] };
-/** By application id: the decision that was picked for them. */
-type Picks = ReadonlyMap<string, { stage: Stage; name: string }>;
-/** The names and stages come from what was on screen when it was released. */
-type Outcome = { result: ReleaseResult; groups: Group[] };
+import {
+  GroupPicker,
+  type Group,
+  type Person,
+  type Picks,
+} from './group-picker';
+import { OutcomeReport, type Outcome } from './outcome-report';
 
 /** Pick, read who gets what, confirm. Nothing is picked for you: it can't be undone. */
 export function ReleaseForm({
@@ -215,159 +207,10 @@ export function ReleaseForm({
             disabled={isPending || total === 0}
             onClick={release}
           >
-            {isPending
-              ? 'Releasing'
-              : `Release ${total} ${total === 1 ? 'decision' : 'decisions'}`}
+            {isPending ? 'Releasing' : `Release ${count(total, 'decision')}`}
           </button>
         </div>
       </dialog>
     </>
-  );
-}
-
-function GroupPicker({
-  group: { stage, copy, people: waiting },
-  picks,
-  onPick,
-}: {
-  group: Group;
-  picks: Picks;
-  onPick: (people: Person[], isPicked: boolean) => void;
-}) {
-  const count = waiting.filter(({ id }) => picks.has(id)).length;
-  const allRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (allRef.current) {
-      allRef.current.indeterminate = count > 0 && count < waiting.length;
-    }
-  }, [count, waiting.length]);
-
-  return (
-    <section aria-labelledby={`release-${stage}`}>
-      <h2 id={`release-${stage}`} className="ap-display rv-heading mb-2">
-        {copy.label}
-      </h2>
-      <div className="grid gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="lg:order-2">
-          <h3 className="rv-label">What they will read on their page</h3>
-          <div className="rv-message">
-            <p className="ap-display text-lg">{copy.heading}</p>
-            <p className="ap-prose mt-1">{copy.body}</p>
-            {copy.ctaLabel && copy.ctaUrl ? (
-              <p className="mt-2 wrap-anywhere">
-                Button: {copy.ctaLabel}{' '}
-                <span className="ap-muted">({copy.ctaUrl})</span>
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <fieldset className="min-w-0">
-          <legend className="sr-only">Release {copy.label} to</legend>
-          {waiting.length > 1 ? (
-            <label className="rv-check font-semibold">
-              <input
-                ref={allRef}
-                type="checkbox"
-                checked={count === waiting.length}
-                onChange={(event) => onPick(waiting, event.target.checked)}
-              />
-              Everyone ({waiting.length})
-            </label>
-          ) : null}
-          <ul>
-            {waiting.map((person) => (
-              <li key={person.id} className="border-t border-(--ap-hairline)">
-                <label className="rv-check">
-                  <input
-                    type="checkbox"
-                    checked={picks.has(person.id)}
-                    onChange={(event) => onPick([person], event.target.checked)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block wrap-anywhere">{person.name}</span>
-                    <span className="rv-small ap-muted block wrap-anywhere">
-                      {person.email}
-                      {person.sees ? (
-                        <span className="block">Now sees “{person.sees}”</span>
-                      ) : null}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      </div>
-    </section>
-  );
-}
-
-const SKIPPED: Record<ReleaseResult['skipped'][number]['reason'], string> = {
-  changed: 'changed since you looked. Another officer moved them.',
-  alreadyReleased: 'already released, so nothing changed.',
-  missing: 'no longer in this cycle.',
-};
-
-function OutcomeReport({
-  outcome: { result, groups },
-  isEmailSetUp,
-}: {
-  outcome: Outcome;
-  isEmailSetUp: boolean;
-}) {
-  const names = new Map(
-    groups.flatMap((group) => group.people.map(({ id, name }) => [id, name])),
-  );
-  const released = new Set(result.released);
-  return (
-    <div className="rv-notice mb-8 space-y-3">
-      <h2 className="font-semibold">
-        {released.size === 0
-          ? 'Nobody was released.'
-          : `Released to ${people(released.size)}.`}
-      </h2>
-      {released.size > 0 ? (
-        <>
-          <ul>
-            {groups.map(({ stage, copy, people: ready }) => {
-              const done = ready.filter(({ id }) => released.has(id));
-              return done.length > 0 ? (
-                <li key={stage} className="wrap-anywhere">
-                  {copy.label}: {done.map(({ name }) => name).join(', ')}
-                </li>
-              ) : null;
-            })}
-          </ul>
-          <p>
-            {isEmailSetUp
-              ? 'Their emails are going out now.'
-              : 'No email was sent, because email is not set up on this site yet.'}
-          </p>
-        </>
-      ) : null}
-      {result.skipped.length > 0 ? (
-        <div>
-          <h3 className="font-semibold">
-            {result.skipped.length === 1
-              ? '1 person was skipped'
-              : `${result.skipped.length} people were skipped`}
-          </h3>
-          <ul>
-            {result.skipped.map(({ applicationId, reason }) => (
-              <li key={applicationId}>
-                <Link
-                  href={`/review/${applicationId}`}
-                  prefetch={false}
-                  className="ap-link"
-                >
-                  {names.get(applicationId) ?? 'An applicant'}
-                </Link>
-                : {SKIPPED[reason]}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
   );
 }

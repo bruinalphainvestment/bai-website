@@ -7,6 +7,9 @@
  * `draft-storage.ts`. What counts as saved, and how two versions become one, is
  * in `draft.ts`.
  */
+import type { MyReview } from '@/lib/portal/data/review';
+import { MAX_NOTES } from '@/lib/portal/types';
+
 import {
   applyEdit,
   changesToSend,
@@ -14,7 +17,6 @@ import {
   draftFrom,
   hasChanges,
   isSameChange,
-  MAX_NOTES,
   rebase,
   recordSend,
   type Changes,
@@ -27,7 +29,6 @@ import {
   type ReviewTarget,
   type StoredDraft,
 } from './draft-storage';
-import type { MyReview } from './load';
 
 export type { ReviewTarget } from './draft-storage';
 

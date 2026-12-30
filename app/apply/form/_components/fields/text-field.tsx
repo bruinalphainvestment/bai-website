@@ -3,9 +3,9 @@
 import type { HTMLInputAutoCompleteAttribute, HTMLAttributes } from 'react';
 
 import { countWords } from '@/lib/portal/form/validate';
+import { count } from '@/lib/portal/format';
 import type { Question } from '@/lib/portal/types';
 
-import { count } from '../../../_components/format';
 import {
   describedBy,
   fieldId,

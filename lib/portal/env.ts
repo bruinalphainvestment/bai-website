@@ -25,7 +25,7 @@ function need(name: string): string {
 }
 
 /** True on any Vercel deployment, previews included. */
-export function isHosted(): boolean {
+function isHosted(): boolean {
   return Boolean(process.env.VERCEL);
 }
 

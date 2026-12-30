@@ -1,9 +1,11 @@
 /**
- * Drafts in sessionStorage. They survive a reload and signing in again, and are
- * gone when the tab closes, or after a day, because the computer may be shared.
+ * Drafts in session storage. They survive a reload and signing in again, and
+ * are gone when the tab closes, or after a day, because the computer may be
+ * shared.
  */
 import type { ReviewRound } from '@/lib/portal/types';
 
+import { createTabStorage, KEY_PREFIX } from '../../_lib/tab-storage';
 import type { Draft } from './draft';
 
 export type ReviewTarget = {
@@ -20,17 +22,18 @@ export type StoredDraft = {
   editedAt: number;
 };
 
-const DRAFT_PREFIX = 'bai-review:';
+const DRAFT_PREFIX = `${KEY_PREFIX}review:`;
 /** `updatedAt` of the newest save this tab knows of. No text. */
-const SAVED_PREFIX = 'bai-review-saved:';
+const SAVED_PREFIX = `${KEY_PREFIX}review-saved:`;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function keyOf({ userId, applicationId, round }: ReviewTarget): string {
   return `${userId}/${applicationId}/${round}`;
 }
 
-function parseDraft(text: string | null): StoredDraft | null {
-  const stored = JSON.parse(text ?? 'null') as Partial<StoredDraft> | null;
+/** Null for anything else, and for a draft that is too old. */
+function asDraft(value: unknown): StoredDraft | null {
+  const stored = value as Partial<StoredDraft> | null;
   const isUsable =
     typeof stored?.target?.applicationId === 'string' &&
     typeof stored.draft?.content?.notes === 'string' &&
@@ -40,25 +43,9 @@ function parseDraft(text: string | null): StoredDraft | null {
   return isUsable ? (stored as StoredDraft) : null;
 }
 
-/** `getStorage` may throw, and storage can be full. Saving works without it. */
 export function createDraftStorage(getStorage: () => Storage) {
-  function attempt<T>(action: (storage: Storage) => T, otherwise: T): T {
-    try {
-      return action(getStorage());
-    } catch {
-      return otherwise;
-    }
-  }
-  const read = (key: string) =>
-    attempt((storage) => storage.getItem(key), null);
-  const write = (key: string, value: string) =>
-    attempt((storage) => storage.setItem(key, value), undefined);
-  const remove = (key: string) =>
-    attempt((storage) => storage.removeItem(key), undefined);
-  const keysFrom = (prefix: string) =>
-    attempt((storage) => Object.keys(storage), []).filter((key) =>
-      key.startsWith(prefix),
-    );
+  const { read, readJson, write, remove, keysFrom } =
+    createTabStorage(getStorage);
 
   return {
     writeDraft(stored: StoredDraft): void {
@@ -72,7 +59,7 @@ export function createDraftStorage(getStorage: () => Storage) {
     /** This officer's drafts. Expired ones are removed, whoever they belong to. */
     readDrafts(userId: string): StoredDraft[] {
       return keysFrom(DRAFT_PREFIX).flatMap((key) => {
-        const stored = attempt(() => parseDraft(read(key)), null);
+        const stored = asDraft(readJson(key));
         if (!stored) remove(key);
         return stored?.target.userId === userId ? [stored] : [];
       });

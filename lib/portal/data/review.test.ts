@@ -3,6 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import {
+  parseFilters,
+  selectItems,
+  type Filters,
+} from '@/app/apply/review/_lib/list';
+import { loadList } from '@/app/apply/review/_lib/load';
+
+import type { OfficerViewer } from '../access';
 import type { Db } from '../db';
 import { portalApplication, portalEmail, portalEvent } from '../db/schema';
 import {
@@ -15,18 +23,12 @@ import {
 } from '../db/testing';
 
 import type { Cycle, Viewer } from '../types';
+import { getApplication, listApplications } from './applicants';
 import { getMine, getOrCreateDraft, saveDraft, submit } from './applications';
 import { exportApplications } from './export';
 import { getReadableFile, uploadFile } from './files';
-import {
-  getApplication,
-  listApplications,
-  releaseStages,
-  resendUndelivered,
-  retryEmail,
-  saveReview,
-  setStage,
-} from './review';
+import { releaseStages, resendUndelivered, retryEmail } from './release';
+import { saveReview, setStage } from './review';
 
 vi.mock('../files/store', async () => ({
   getStore: (await import('../db/testing')).memoryStore,
@@ -173,24 +175,25 @@ describe('reading', () => {
       }),
     );
 
-    const byScore = await listApplications(reviewer, cycle.id, {
-      sort: 'application',
-    });
-    expect(byScore.map(({ id }) => id)).toEqual([bob.id, ann.id]);
-    expect(byScore[0]?.rounds.application).toEqual({
-      average: 4.5,
-      scores: 2,
-      reviews: 2,
-      mine: true,
-      myScore: 4,
-    });
-    expect(byScore[1]?.rounds.application.average).toBeNull();
+    const items = await listApplications(reviewer, cycle.id);
+    const roundOf = (person: { id: string }) =>
+      items.find(({ id }) => id === person.id)?.rounds.application;
+    expect(roundOf(bob)).toEqual({ average: 4.5, scores: 2, myScore: 4 });
+    expect(roundOf(ann)?.average).toBeNull();
 
-    const ids = async (filters: Parameters<typeof listApplications>[2]) =>
-      (await listApplications(reviewer, cycle.id, filters)).map(({ id }) => id);
-    expect(await ids({ unreviewedRound: 'application' })).toEqual([ann.id]);
-    expect(await ids({ search: '0%' })).toEqual([ann.id]);
-    expect(await ids({ search: '%' })).toEqual([ann.id]);
+    const ids = async (filters: Partial<Filters>, query?: string) => {
+      const list = await loadList(reviewer as OfficerViewer, cycle.id, {
+        showAverages: false,
+      });
+      const all = parseFilters(new URLSearchParams());
+      return selectItems(list, { ...all, ...filters }, query).map(
+        ({ id }) => id,
+      );
+    };
+    expect(await ids({ sort: 'application' })).toEqual([bob.id, ann.id]);
+    expect(await ids({ todo: 'application' })).toEqual([ann.id]);
+    expect(await ids({}, '0%')).toEqual([ann.id]);
+    expect(await ids({}, '%')).toEqual([ann.id]);
     await setStage(reviewer, bob.id, 'coffeeChat');
     expect(await ids({ stage: 'coffeeChat' })).toEqual([bob.id]);
     expect(await ids({ sort: 'name' })).toEqual([ann.id, bob.id]);

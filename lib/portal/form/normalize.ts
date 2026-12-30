@@ -2,6 +2,7 @@
  * Turns what Sanity returns into the shapes in `../types`. Input is `unknown`
  * on purpose: a half-finished document must never crash the portal.
  */
+import { recordOf } from '../record';
 import {
   QUESTION_TYPES,
   STAGES,
@@ -10,7 +11,6 @@ import {
   type FormSection,
   type Question,
   type QuestionType,
-  type Stage,
   type StageCopy,
 } from '../types';
 import {
@@ -188,12 +188,9 @@ export function normalizeCycle(value: unknown): Cycle | null {
       heading: text(confirmation.heading) ?? DEFAULT_CONFIRMATION.heading,
       body: text(confirmation.body) ?? DEFAULT_CONFIRMATION.body,
     },
-    stages: Object.fromEntries(
-      STAGES.map((stage) => [
-        stage,
-        normalizeStage(stages[stage], DEFAULT_STAGES[stage]),
-      ]),
-    ) as Record<Stage, StageCopy>,
+    stages: recordOf(STAGES, (stage) =>
+      normalizeStage(stages[stage], DEFAULT_STAGES[stage]),
+    ),
     emails: {
       received: normalizeEmail(emails.received, DEFAULT_EMAILS.received),
       update: normalizeEmail(emails.update, DEFAULT_EMAILS.update),

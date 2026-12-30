@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 import { getViewer } from '@/lib/portal/access';
+import { loadContactEmail } from '@/lib/portal/form/current';
 
-import { loadContactEmail } from '../_components/contact-email';
 import { PortalHeader } from '../_components/portal-header';
 
 export const metadata: Metadata = {

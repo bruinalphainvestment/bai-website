@@ -1,4 +1,4 @@
-import { sameAnswer } from '../../_components/answers';
+import { sameAnswer } from '@/lib/portal/form/answers';
 import type { Answers } from '@/lib/portal/types';
 
 export type Merge = {

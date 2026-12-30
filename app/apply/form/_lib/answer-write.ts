@@ -10,11 +10,11 @@ import type {
   SaveResult,
   SubmitResult,
 } from '@/lib/portal/data/applications';
+import { sameAnswers } from '@/lib/portal/form/answers';
 import { cycleState } from '@/lib/portal/form/cycle-state';
 import { validateAnswers } from '@/lib/portal/form/validate';
 import type { Cycle, FormSection } from '@/lib/portal/types';
 
-import { sameAnswers } from '../../_components/answers';
 import type { SaveReply, SubmitReply } from './protocol';
 
 /** A `WriteRequest` that has been checked, except for what is in its answers. */

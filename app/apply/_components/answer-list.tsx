@@ -1,14 +1,13 @@
 import type { FileInfo } from '@/lib/portal/data/shared';
+import { isEmpty } from '@/lib/portal/form/answers';
 import { parseWebUrl } from '@/lib/portal/form/web-url';
+import { fileSize } from '@/lib/portal/format';
 import type {
   Answers,
   AnswerValue,
   FieldErrors,
   Question,
 } from '@/lib/portal/types';
-
-import { isEmpty } from './answers';
-import { fileSize } from './format';
 
 type Files = Record<string, FileInfo>;
 

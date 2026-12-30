@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from 'react';
 
 import type { Officer } from '@/lib/portal/data/officers';
+import { count } from '@/lib/portal/format';
 import type { OfficerRole } from '@/lib/portal/types';
 
 import {
@@ -90,7 +91,7 @@ export function OfficerManager({
     <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <section aria-labelledby="officer-list">
         <h2 id="officer-list" className="ap-display rv-heading mb-2">
-          {officers.length === 1 ? '1 officer' : `${officers.length} officers`}
+          {count(officers.length, 'officer')}
         </h2>
         <div aria-live="polite">
           {message ? (

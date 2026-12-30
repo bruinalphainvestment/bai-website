@@ -1,7 +1,8 @@
-import { onSignOut } from '../../_components/sign-out';
+import { onSignOut } from '../../_lib/sign-out';
 import { postSave } from './api';
-import { dropBackup, readBackups, saveRequest } from './backup';
+import { dropBackup, readBackups } from './backup';
 import { DraftStore, type DraftSource } from './draft-store';
+import { saveRequest } from './writes';
 
 /**
  * The drafts this browser tab has open, by application. The Back button shows

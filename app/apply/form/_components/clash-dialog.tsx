@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { FileInfo } from '@/lib/portal/data/shared';
+import { count } from '@/lib/portal/format';
 import type { Question } from '@/lib/portal/types';
 
 import { AnswerText } from '../../_components/answer-list';
-import { count } from '../../_components/format';
 import type { Clash } from '../_lib/draft-store';
 
 type Side = 'mine' | 'theirs';

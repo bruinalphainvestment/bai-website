@@ -1,10 +1,11 @@
-import { loadContactEmail } from '@/app/apply/_components/contact-email';
-import { checkViewer, jsonError } from '@/lib/portal/access';
+import { checkViewer } from '@/lib/portal/access';
 import { getReadableFile } from '@/lib/portal/data/files';
 import { reserveDownload } from '@/lib/portal/data/usage';
 import { escapeHtml } from '@/lib/portal/email/template';
 import { contentDisposition } from '@/lib/portal/files/inspect';
 import { getStore } from '@/lib/portal/files/store';
+import { loadContactEmail } from '@/lib/portal/form/current';
+import { jsonError, NO_STORE } from '@/lib/portal/http';
 import { UPLOAD_TYPES } from '@/lib/portal/types';
 
 /** A page, because these links open in a tab of their own. */
@@ -19,8 +20,8 @@ async function tooMany(reason: 'quota' | 'full'): Promise<Response> {
     {
       status: 429,
       headers: {
+        ...NO_STORE,
         'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
       },
     },
@@ -49,7 +50,7 @@ export async function GET(
     headers: {
       // Nothing stays in the browser: on a shared computer, "reopen closed tab"
       // would show a kept resume without asking here.
-      'Cache-Control': 'private, no-store',
+      ...NO_STORE,
       'Content-Type': file.contentType,
       'Content-Length': String(file.size),
       'Content-Disposition': contentDisposition(file.filename, isPdf),

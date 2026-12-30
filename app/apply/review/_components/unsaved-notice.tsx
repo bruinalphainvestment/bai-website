@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 
-import { onSignOut } from '../../_components/sign-out';
+import { onSignOut } from '../../_lib/sign-out';
 import { ROUND_LABELS } from '../_lib/list';
 import {
   forgetDrafts,

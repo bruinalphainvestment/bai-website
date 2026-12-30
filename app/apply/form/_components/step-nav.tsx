@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-
+import { isEmpty } from '@/lib/portal/form/answers';
 import type { Answers, FieldErrors, FormSection } from '@/lib/portal/types';
 
-import { isEmpty } from '../../_components/answers';
 import { ChevronIcon } from '../../_components/icons';
+import { useMenu } from '../../_components/use-menu';
 
 /** A section by its place in the form, or what comes after them. */
 export type Step = number | 'review' | 'done';
@@ -116,29 +115,9 @@ export function StepBar({
   /** The save status. */
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const { open, setOpen, rootRef, buttonRef } = useMenu();
   const position = links.findIndex((link) => link.step === current);
   const isDone = current === 'done';
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setOpen(false);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
 
   return (
     <div ref={rootRef} className="ap-stepbar">

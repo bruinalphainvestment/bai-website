@@ -1,4 +1,4 @@
-import type { QuestionType } from '../types';
+import type { Question, QuestionType } from '../types';
 
 /**
  * Which settings apply to which question types. The Studio schema uses this to
@@ -36,3 +36,15 @@ export const DEFAULT_SCALE = { min: 1, max: 10 } as const;
 
 /** An "Other" answer is stored as `Other: <what they typed>`. */
 export const OTHER_PREFIX = 'Other: ';
+
+/** Whether a choice is an "Other" answer to this question, and not an option. */
+export function isOther(
+  { allowOther, options }: Pick<Question, 'allowOther' | 'options'>,
+  choice: string,
+): boolean {
+  return (
+    allowOther &&
+    !options.includes(choice) &&
+    choice.startsWith(OTHER_PREFIX.trimEnd())
+  );
+}

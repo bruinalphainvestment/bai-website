@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 
 import { requireAdmin, requireOfficer } from '@/lib/portal/access';
+import { getApplication } from '@/lib/portal/data/applicants';
 import {
   addOfficer,
   listOfficers,
@@ -11,17 +12,17 @@ import {
   type OfficerChange,
 } from '@/lib/portal/data/officers';
 import {
-  getApplication,
   releaseStages,
   resendUndelivered,
   retryEmail,
-  setStage,
   type ReleaseResult,
-} from '@/lib/portal/data/review';
+} from '@/lib/portal/data/release';
+import { setStage } from '@/lib/portal/data/review';
 import { ForbiddenError } from '@/lib/portal/data/shared';
 import type { EmailStatus } from '@/lib/portal/db/schema';
-import { loadCycle, loadPortal } from '@/lib/portal/form/load';
-import { STAGES, type Cycle } from '@/lib/portal/types';
+import { loadCurrentCycle } from '@/lib/portal/form/current';
+import { loadCycle } from '@/lib/portal/form/load';
+import { STAGES } from '@/lib/portal/types';
 
 /**
  * Anyone can call these with anything, so each checks who is asking and what
@@ -45,11 +46,8 @@ export async function setStageAction(
   return isSaved;
 }
 
-/** Read again for every batch: an email can't be taken back once it says the old words. */
-async function currentCycleNow(): Promise<Cycle | null> {
-  const { cycle } = await loadPortal();
-  return cycle && loadCycle(cycle.id, { fresh: true });
-}
+// Each action that sends emails reads the cycle again (`fresh: true`): an email
+// can't be taken back once it says the old words.
 
 const releaseSchema = z.array(stageSchema).min(1).max(2000);
 
@@ -60,7 +58,7 @@ export async function releaseAction(
   const viewer = await requireAdmin();
   const parsed = releaseSchema.safeParse(input);
   if (!parsed.success) return null;
-  const cycle = await currentCycleNow();
+  const cycle = await loadCurrentCycle({ fresh: true });
   if (!cycle) return null;
   const result = await releaseStages(viewer, cycle, parsed.data);
   refresh();
@@ -70,7 +68,7 @@ export async function releaseAction(
 /** Sends the emails that are known not to have gone out. Null when no cycle is current. */
 export async function resendAction(): Promise<{ requeued: number } | null> {
   const viewer = await requireAdmin();
-  const cycle = await currentCycleNow();
+  const cycle = await loadCurrentCycle({ fresh: true });
   if (!cycle) return null;
   const { requeued } = await resendUndelivered(viewer, cycle);
   refresh();

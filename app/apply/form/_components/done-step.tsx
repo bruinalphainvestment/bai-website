@@ -1,6 +1,7 @@
 'use client';
 
-import { pacificMoment } from '../../_components/format';
+import { pacificMoment } from '@/lib/portal/format';
+
 import { ArrowIcon } from '../../_components/icons';
 import { Link } from '../../_components/link';
 import type { FormCycle } from '../_lib/protocol';

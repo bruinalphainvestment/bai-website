@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 
+import { count } from '@/lib/portal/format';
+
 import { resendAction } from '../actions';
 import type { Undelivered } from '../_lib/emails';
 import { hasUnsaved } from '../_lib/review-store';
@@ -40,7 +42,7 @@ export function EmailNotice({
     const timer = setInterval(() => {
       // Not a look, so it doesn't count as one.
       if (hasUnsaved()) return;
-      setRefreshes((count) => count + 1);
+      setRefreshes((looks) => looks + 1);
       router.refresh();
     }, REFRESH_MS);
     return () => clearInterval(timer);
@@ -62,7 +64,7 @@ export function EmailNotice({
             ? 'No cycle is current, so nothing was sent.'
             : result.requeued === 0
               ? 'There was nothing left to send.'
-              : `Sending ${result.requeued === 1 ? '1 email' : `${result.requeued} emails`} now.`,
+              : `Sending ${count(result.requeued, 'email')} now.`,
         );
       } catch {
         setMessage('That did not work. Check your connection and try again.');

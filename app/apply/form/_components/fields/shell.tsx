@@ -16,11 +16,20 @@ export function fieldId(key: string): string {
   return `q-${key}`;
 }
 
-export function helpId(key: string): string {
+/** Takes someone to a question. False when it isn't on the page. */
+export function goToField(key: string): boolean {
+  const field = document.getElementById(fieldId(key));
+  if (!field) return false;
+  field.focus({ preventScroll: true });
+  field.closest('[data-question]')?.scrollIntoView({ block: 'start' });
+  return true;
+}
+
+function helpId(key: string): string {
   return `q-${key}-help`;
 }
 
-export function errorId(key: string): string {
+function errorId(key: string): string {
   return `q-${key}-error`;
 }
 

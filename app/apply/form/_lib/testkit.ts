@@ -5,14 +5,16 @@
  */
 import { vi } from 'vitest';
 
-import { cycleState } from '@/lib/portal/form/cycle-state';
-import { validateAnswers } from '@/lib/portal/form/validate';
 import type {
   MyApplication,
   SaveInput,
   SaveResult,
   SubmitResult,
 } from '@/lib/portal/data/applications';
+import { sameAnswers } from '@/lib/portal/form/answers';
+import { cycleState } from '@/lib/portal/form/cycle-state';
+import { asSubmitted } from '@/lib/portal/form/progress';
+import { validateAnswers } from '@/lib/portal/form/validate';
 import type {
   Answers,
   Cycle,
@@ -21,14 +23,13 @@ import type {
   Question,
 } from '@/lib/portal/types';
 
-import { asSubmitted, sameAnswers } from '../../_components/answers';
-import type { SignOutTask } from '../../_components/sign-out';
+import type { SignOutTask } from '../../_lib/sign-out';
 import { answerWrite, cycleNow, formIdOf, type WriteBody } from './answer-write';
 import type { UploadReply } from './api';
 import type { DraftSource, DraftStore } from './draft-store';
 
 export const APPLICATION = 'application-1';
-export const ACCOUNT = 'person-1';
+const ACCOUNT ='person-1';
 /** What `api.ts` waits for an answer. */
 const TIMEOUT_MS = 20_000;
 
@@ -117,14 +118,11 @@ export class FakeServer {
     const { answers, submitted } = this.now;
     return copy({
       id: APPLICATION,
-      cycleId: 'cycle-1',
       answers,
       version: this.version,
-      savedAt: '2027-01-04T20:00:00.000Z',
       submittedAt: submitted && '2027-01-04T20:00:00.000Z',
       submittedAnswers: submitted,
       submittedForm: null,
-      hasUnsubmittedChanges: false,
       releasedStage: null,
       releasedAt: null,
       files: {},
@@ -230,7 +228,7 @@ export class FakeServer {
     }
     return isSubmit
       ? { ok: true, application: this.read() }
-      : { ok: true, version: this.version, savedAt: '', errors };
+      : { ok: true, version: this.version, errors };
   }
 
   private check(cycle: Cycle, input: unknown, isSubmit: boolean) {
@@ -508,7 +506,7 @@ export async function openTab(name: string): Promise<FakeTab> {
     };
   });
   const tasks: SignOutTask[] = [];
-  vi.doMock('../../_components/sign-out', () => ({
+  vi.doMock('../../_lib/sign-out', () => ({
     onSignOut: (task: SignOutTask) => tasks.push(task),
   }));
   // It looks for a browser as it loads.

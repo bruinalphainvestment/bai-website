@@ -1,10 +1,10 @@
 import { stegaClean } from 'next-sanity';
 
+import { loadContactEmail } from '@/lib/portal/form/current';
 import { DEFAULT_SITE_URL } from '@/lib/portal/routing';
 import { sanityFetch } from '@/sanity/lib/live';
 import { siteSettingsQuery } from '@/sanity/lib/queries';
 
-import { loadContactEmail } from './contact-email';
 import { Link } from './link';
 
 /** What the main site's footer says about UCLA, for when Sanity can't be read. */

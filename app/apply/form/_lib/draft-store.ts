@@ -1,23 +1,11 @@
 import type { FileInfo } from '@/lib/portal/data/shared';
+import { sameAnswer, sameAnswers } from '@/lib/portal/form/answers';
+import { asSubmitted } from '@/lib/portal/form/progress';
 import { validateAnswers } from '@/lib/portal/form/validate';
-import {
-  MAX_UPLOAD_BYTES,
-  type Answers,
-  type AnswerValue,
-  type FieldErrors,
-} from '@/lib/portal/types';
+import type { Answers, AnswerValue, FieldErrors } from '@/lib/portal/types';
 
-import { asSubmitted, sameAnswer, sameAnswers } from '../../_components/answers';
-import { postFile, postLatest, postSave, postSubmit } from './api';
-import {
-  dropBackup,
-  readBackup,
-  saveRequest,
-  writeBackup,
-  type Backup,
-  type Sent,
-  type Snapshot,
-} from './backup';
+import { postLatest, postSave, postSubmit } from './api';
+import { dropBackup, readBackup, writeBackup } from './backup';
 import { mergeAnswers } from './merge';
 import type {
   FormCycle,
@@ -26,6 +14,15 @@ import type {
   SaveResponse,
   SubmitResponse,
 } from './protocol';
+import { refuseFile, Uploads, type Upload } from './uploads';
+import {
+  findOwn,
+  lastChance,
+  saveRequest,
+  type Sent,
+  type Snapshot,
+  type UnsavedWork,
+} from './writes';
 
 /** Why saving has stopped until the person, or the club, does something. */
 export type Block =
@@ -43,13 +40,6 @@ export type Clash = {
   key: string;
   mine: AnswerValue | undefined;
   theirs: AnswerValue | undefined;
-};
-
-export type Upload = {
-  name: string;
-  /** 0 to 1 while sending; null when it failed. */
-  progress: number | null;
-  error: string | null;
 };
 
 export type DraftState = {
@@ -106,10 +96,6 @@ const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const MAX_PENDING = 8;
 
-/** For failures that say it is the wrong account or none at all. */
-const UPLOAD_NEEDS_SIGN_IN =
-  'This file wasn’t uploaded. Sign in again, then choose it again.';
-
 /**
  * The application while it is being filled in: autosave, uploads and submit.
  *
@@ -132,7 +118,7 @@ export class DraftStore {
 
   // What is on the page.
   private answers: Answers;
-  private uploads: Record<string, Upload> = {};
+  private readonly uploads: Uploads;
   private mergedIn = false;
   private submitting = false;
 
@@ -166,7 +152,6 @@ export class DraftStore {
   private outsideEdits = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private deadlineTimers: ReturnType<typeof setTimeout>[] = [];
-  private uploadCancels = new Map<string, () => void>();
 
   private listeners = new Set<() => void>();
   /**
@@ -189,6 +174,15 @@ export class DraftStore {
     this.answers = this.clean(application.answers);
     this.base = { version: application.version, answers: this.answers };
     this.hearSubmission(application);
+    this.uploads = new Uploads(
+      { account: source.account, cycleId: source.cycle.id },
+      {
+        onChange: () => this.publish(),
+        onDone: (key, file) => this.takeFile(key, file),
+        // Saving won't work either, and the answer to this says why.
+        onLockedOut: () => void this.check(),
+      },
+    );
     this.state = this.toState();
   }
 
@@ -213,7 +207,7 @@ export class DraftStore {
       serverErrors: this.errors(),
       formChanged: this.formChanged,
       files: this.files,
-      uploads: this.uploads,
+      uploads: this.uploads.current,
       submission: this.submission,
       submitting: this.submitting,
     };
@@ -281,12 +275,6 @@ export class DraftStore {
       if (sameAnswer(this.answers[key], value)) errors[key] = message;
     }
     return errors;
-  }
-
-  private isUploading(): boolean {
-    return Object.values(this.uploads).some(
-      (upload) => upload.progress !== null,
-    );
   }
 
   // ─── The page's life ──────────────────────────────────────────────────────
@@ -361,7 +349,7 @@ export class DraftStore {
       if (
         (this.isUnsaved() && !isTooLate) ||
         this.submitting ||
-        this.isUploading()
+        this.uploads.isBusy
       ) {
         event.preventDefault();
       }
@@ -396,7 +384,7 @@ export class DraftStore {
     ];
   }
 
-  private toBackup(): Backup {
+  private unsavedWork(): UnsavedWork {
     return {
       account: this.source.account,
       application: this.source.application.id,
@@ -410,7 +398,7 @@ export class DraftStore {
   /** Keeps a copy of what the server may not have, or no copy at all. */
   private backUp(): void {
     if (this.retired || !this.hasStarted) return;
-    if (this.isUnsaved()) writeBackup(this.toBackup());
+    if (this.isUnsaved()) writeBackup(this.unsavedWork());
     else dropBackup(this.source.application.id);
   }
 
@@ -479,7 +467,7 @@ export class DraftStore {
       await this.flush();
       if (!this.canSave() || this.failures > 0) break;
     }
-    return !this.isUnsaved() && !this.isUploading();
+    return !this.isUnsaved() && !this.uploads.isBusy;
   };
 
   /** Stops for good. The backup is left for whoever comes next. */
@@ -490,8 +478,7 @@ export class DraftStore {
     this.stopWatching?.();
     clearTimeout(this.timer);
     this.watchDeadline(null);
-    for (const cancel of this.uploadCancels.values()) cancel();
-    this.uploadCancels.clear();
+    this.uploads.stop();
   }
 
   // ─── Editing ──────────────────────────────────────────────────────────────
@@ -643,7 +630,7 @@ export class DraftStore {
         inFlight.includes(sent) &&
         !this.isSubmitted(sent.answers),
     );
-    const request = saveRequest(this.toBackup(), isSubmitting);
+    const request = saveRequest(this.unsavedWork(), isSubmitting);
     const sent = this.remember(this.answers, false);
     return this.fly(
       postSave({ ...request, answers: sent.answers }),
@@ -742,25 +729,7 @@ export class DraftStore {
   /** Joins a newer version with what is on the page, and asks where both changed. */
   private learnAnswers(news: Snapshot, known?: Sent): void {
     if (news.version <= (this.theirs ?? this.base).version) return;
-    // A write arrives as the version right after its own, or the one after that
-    // when it follows another. Then it is too late.
-    const lastChance = ({ version, after }: Sent) =>
-      version + (after === null ? 1 : 2);
-    // One of ours that got no answer comes back looking like someone else's
-    // edit. A submit was also trimmed on the way.
-    const own =
-      known ??
-      this.pending.find(
-        (sent) =>
-          news.version > sent.version &&
-          news.version <= lastChance(sent) &&
-          sameAnswers(
-            sent.isSubmit
-              ? asSubmitted(this.cycle.sections, sent.answers)
-              : sent.answers,
-            news.answers,
-          ),
-      );
+    const own = known ?? findOwn(this.pending, news, this.cycle.sections);
     const wasUnsaved = this.isUnsaved();
     this.pending = this.pending.filter(
       (sent) => sent.id !== own?.id && lastChance(sent) > news.version,
@@ -814,66 +783,29 @@ export class DraftStore {
   // ─── Files ────────────────────────────────────────────────────────────────
 
   upload = async (key: string, file: File): Promise<void> => {
-    this.cancelUpload(key);
-    const { name } = file;
+    this.uploads.cancel(key);
     const refusal = refuseFile(file);
     if (refusal) {
-      this.setUpload(key, { name, progress: null, error: refusal });
+      this.uploads.fail(key, file.name, refusal);
       return;
     }
     this.refused.delete(key);
-    this.setUpload(key, { name, progress: 0, error: null });
-    const { account } = this.source;
-    const { reply, cancel } = postFile(
-      { account, cycleId: this.cycle.id, questionKey: key, file },
-      (progress) => this.setUpload(key, { name, progress, error: null }),
-    );
-    this.uploadCancels.set(key, cancel);
-    const result = await reply;
-    // Cancelled, or replaced by another file.
-    if (this.uploadCancels.get(key) !== cancel) return;
-    this.uploadCancels.delete(key);
-
-    if (result.ok) {
-      this.setUpload(key, null);
-      this.files = { ...this.files, [result.file.id]: result.file };
-      this.set(key, result.file.id);
-      void this.flush();
-      return;
-    }
-    const { status } = result;
-    // A 409 is also how it says that there are too many files.
-    const needsSignIn =
-      status === 401 || (status === 409 && result.error === 'account');
-    this.setUpload(key, {
-      name,
-      progress: null,
-      error: needsSignIn ? UPLOAD_NEEDS_SIGN_IN : result.error,
-    });
-    // Saving won't work either, and the answer to this says why.
-    if (needsSignIn || status === 403) void this.check();
+    await this.uploads.send(key, file);
   };
 
-  cancelUpload = (key: string): void => {
-    const cancel = this.uploadCancels.get(key);
-    this.uploadCancels.delete(key);
-    cancel?.();
-    this.setUpload(key, null);
-  };
+  private takeFile(key: string, file: FileInfo): void {
+    this.files = { ...this.files, [file.id]: file };
+    this.set(key, file.id);
+    void this.flush();
+  }
+
+  cancelUpload = (key: string): void => this.uploads.cancel(key);
 
   removeFile = (key: string): void => {
-    this.cancelUpload(key);
+    this.uploads.cancel(key);
     this.set(key, '');
     void this.flush();
   };
-
-  private setUpload(key: string, upload: Upload | null): void {
-    const uploads = { ...this.uploads };
-    if (upload) uploads[key] = upload;
-    else delete uploads[key];
-    this.uploads = uploads;
-    this.publish();
-  }
 
   // ─── Submitting ───────────────────────────────────────────────────────────
 
@@ -882,7 +814,7 @@ export class DraftStore {
    * them while it waits, and never ones that came from somewhere else since.
    */
   submit = async (): Promise<SubmitOutcome> => {
-    if (this.isUploading()) return 'uploading';
+    if (this.uploads.isBusy) return 'uploading';
     const seen = this.answers;
     const edits = this.outsideEdits;
     this.submitting = true;
@@ -954,20 +886,4 @@ export class DraftStore {
     if (this.theirs) return 'clash';
     return this.outsideEdits === edits ? null : 'merged';
   }
-}
-
-/** The quick checks. The server also reads the file itself. */
-function refuseFile(file: File): string | null {
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.doc')) {
-    return 'That is an older Word file. Save it as a PDF or .docx, then upload it.';
-  }
-  if (!name.endsWith('.pdf') && !name.endsWith('.docx')) {
-    return 'Upload a PDF or a Word (.docx) file.';
-  }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return 'That file is over 4 MB. Upload a smaller one.';
-  }
-  if (file.size === 0) return 'That file is empty. Choose another one.';
-  return null;
 }

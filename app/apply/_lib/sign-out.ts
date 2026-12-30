@@ -1,5 +1,7 @@
 import { endSession } from '@/lib/portal/auth-client';
 
+import { KEY_PREFIX, tabStorage } from './tab-storage';
+
 /** Work on a page that has to be finished, then forgotten, when someone signs out. */
 export type SignOutTask = {
   /**
@@ -14,9 +16,6 @@ export type SignOutTask = {
    */
   clear: () => void;
 };
-
-/** Every key the portal puts in session storage starts with this. */
-const STORAGE_PREFIX = 'bai-';
 
 /** Nobody should stare at "Signing out" for longer, also when code won't load. */
 const SAVE_LIMIT_MS = 15_000;
@@ -46,7 +45,8 @@ export async function signOut({
   if (!(await endSession())) return 'failed';
 
   for (const task of tasks) task.clear();
-  clearStorage();
+  // Also what a page they have since left kept in this tab.
+  tabStorage.keysFrom(KEY_PREFIX).forEach(tabStorage.remove);
   window.location.replace('/');
   // The page is on its way out, so there is nothing to come back to.
   return new Promise(() => {});
@@ -63,16 +63,5 @@ async function saveInTime(task: SignOutTask): Promise<boolean> {
     return false;
   } finally {
     clearTimeout(timer);
-  }
-}
-
-/** Also what a page they have since left kept in this tab. */
-function clearStorage(): void {
-  try {
-    for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(STORAGE_PREFIX)) sessionStorage.removeItem(key);
-    }
-  } catch {
-    // Storage is off, so nothing was kept.
   }
 }
