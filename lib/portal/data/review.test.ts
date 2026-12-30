@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../db';
-import { portalEmail } from '../db/schema';
+import { portalApplication, portalEmail, portalEvent } from '../db/schema';
 import {
   fromOnePage,
   makeCycle,
@@ -49,7 +49,13 @@ async function submitted(cycle: Cycle, name = 'Test Person', why = 'yes') {
   const applicant = await makeViewer(db, null, name);
   const draft = await getOrCreateDraft(applicant, cycle);
   await submit(applicant, cycle, { answers: { why }, version: 0 });
-  return { applicant, id: draft?.id ?? '' };
+  const id = draft?.id ?? '';
+  // As on the real site. No mail service is set up here yet.
+  await db
+    .update(portalEmail)
+    .set({ status: 'sent' })
+    .where(eq(portalEmail.applicationId, id));
+  return { applicant, id };
 }
 
 /** Pretends to be the mail service. Returns what it was asked to send. */
@@ -515,6 +521,101 @@ describe('undelivered emails', () => {
     ).toEqual(expected.sort());
   });
 
+  it('include the confirmation, by the same rules', async () => {
+    const cycle = makeCycle();
+    const old = new Date(Date.now() - 3 * 60 * 1000);
+    const states = [
+      ['queued', true],
+      ['failed', true],
+      ['skipped', true],
+      ['sending', false],
+      ['unknown', false],
+      ['sent', false],
+    ] as const;
+    const expected = [];
+    const ids: string[] = [];
+    for (const [status, isResent] of states) {
+      const { applicant, id } = await submitted(cycle);
+      await db
+        .update(portalEmail)
+        .set({ status, attemptedAt: old })
+        .where(eq(portalEmail.applicationId, id));
+      if (isResent) expected.push(applicant.email);
+      ids.push(id);
+    }
+    const shown = async () => {
+      const items = await listApplications(admin, cycle.id);
+      return ids.map(
+        (id) => items.find((item) => item.id === id)?.receivedEmail?.status,
+      );
+    };
+    expect(await shown()).toEqual([
+      'queued',
+      'failed',
+      'skipped',
+      'unknown',
+      'unknown',
+      'sent',
+    ]);
+    const [first] = await emailsOf(ids[0] ?? '');
+    expect((await getApplication(admin, ids[0] ?? ''))?.receivedEmail).toEqual({
+      id: first?.id,
+      status: 'queued',
+    });
+
+    const mail = stubMail(accepted);
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 3 });
+    expect(
+      mail
+        .sent()
+        .map(({ to }) => to)
+        .sort(),
+    ).toEqual(expected.sort());
+    expect(mail.sent()[0].subject).toBe('Got it, Test Person');
+    expect(await shown()).toEqual([
+      'sent',
+      'sent',
+      'sent',
+      'unknown',
+      'unknown',
+      'sent',
+    ]);
+  });
+
+  it('count as failed once they were left in the queue', async () => {
+    const busy = () =>
+      new Response(null, { status: 429, headers: { 'Retry-After': '3600' } });
+    const { cycle, ids } = await release(1, busy);
+    const id = ids[0] ?? '';
+    const waitLong = () =>
+      db
+        .update(portalEmail)
+        .set({ queuedAt: new Date(Date.now() - 3 * 60 * 1000) })
+        .where(eq(portalEmail.applicationId, id));
+    expect(await statuses(cycle)).toEqual(['queued']);
+    await waitLong();
+    expect(await statuses(cycle)).toEqual(['failed']);
+    const detail = await getApplication(admin, id);
+    expect(detail?.emails.map(({ status }) => status).sort()).toEqual([
+      'failed',
+      'sent',
+    ]);
+
+    // Pressing the button, or a new release, starts the wait again.
+    expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 1 });
+    expect(await statuses(cycle)).toEqual(['queued']);
+    await waitLong();
+    await setStage(admin, id, 'rejected');
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'rejected' },
+    ]);
+    await setStage(admin, id, 'coffeeChat');
+    await releaseStages(admin, cycle, [
+      { applicationId: id, stage: 'coffeeChat' },
+    ]);
+    expect(await statuses(cycle)).toEqual(['queued']);
+  });
+
   it('wait and go on when the mail service throttles', async () => {
     let calls = 0;
     const { cycle, mail } = await release(8, () =>
@@ -641,7 +742,48 @@ describe('an officer who also applied', () => {
   });
 });
 
+describe('the history of an application', () => {
+  it('stays short however often someone submits, and keeps what officers did', async () => {
+    const { applicant, id } = await submitted(makeCycle());
+    await setStage(admin, id, 'coffeeChat');
+    await db.insert(portalEvent).values(
+      Array.from({ length: 3000 }, (_, index) => ({
+        applicationId: id,
+        actor: applicant.email,
+        type: 'resubmit',
+        createdAt: new Date(Date.now() + index),
+      })),
+    );
+    const events = (await getApplication(admin, id))?.events ?? [];
+    expect(events.length).toBeLessThan(30);
+    const types = events.map(({ type }) => type);
+    expect(types.slice(-2)).toEqual(['stage', 'submit']);
+    const dates = events.map(({ createdAt }) => createdAt);
+    expect(dates).toEqual([...dates].sort().reverse());
+  });
+});
+
 describe('export', () => {
+  it('gives the time in Pacific time, as a spreadsheet reads it', async () => {
+    const cycle = makeCycle();
+    const winter = await submitted(cycle, 'Winter');
+    const summer = await submitted(cycle, 'Summer');
+    for (const [{ id }, submittedAt] of [
+      // Both are the day after in UTC.
+      [winter, '2027-01-12T07:59:05Z'],
+      [summer, '2027-07-02T06:30:00Z'],
+    ] as const) {
+      await db
+        .update(portalApplication)
+        .set({ submittedAt: new Date(submittedAt) })
+        .where(eq(portalApplication.id, id));
+    }
+    const csv = await exportApplications(reviewer, cycle.id);
+    expect(csv).toContain('"Submitted (Pacific)"');
+    expect(csv).toContain('"2027-01-11 23:59:05"');
+    expect(csv).toContain('"2027-07-01 23:30:00"');
+  });
+
   it('disarms formulas in names, answers and question labels', async () => {
     const cycle = makeCycle({
       sections: [

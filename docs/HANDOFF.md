@@ -129,7 +129,40 @@ If Sanity removes the free tier or the Growth tier (Startup Program) expires:
 1. The domain `bruinalphainvestment.com` (live since 2026-05-14, Cloudflare Registrar) should be set to auto-renew. Consider prepaying multiple years when the next renewal cycle approaches.
 2. Ensure a calendar reminder is set in the club Gmail calendar for 3 months prior to expiry.
 
+## Deleting Someone's Application Data
+
+The portal's privacy page promises that anyone can have their data deleted by email. An admin with access to Vercel does it, from a copy of this repo on their own computer (`bun install` first).
+
+1. Check that the request comes from the address the person signs in with. If not, write to that address and wait for a yes.
+2. If they are an officer, remove them at **Review → Officers** first (or from `PORTAL_ADMIN_EMAILS`). The command refuses for current officers. For a former officer, it deletes their own application and keeps the reviews they wrote about others.
+3. In Vercel, open the project's **Settings → Environment Variables** and find `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` for Production. Paste each when asked. They stay in this terminal window only, so don't put them in a file:
+   ```bash
+   read -rs DATABASE_URL && export DATABASE_URL
+   read -rs BLOB_READ_WRITE_TOKEN && export BLOB_READ_WRITE_TOKEN
+   ```
+4. See what there is. This deletes nothing:
+   ```bash
+   bun run portal:delete-person -- --email person@example.com
+   ```
+   The first line names the database. It must be the host in the production `DATABASE_URL`, not a local one.
+5. Run it again with `--confirm` at the end. This can't be undone. If it lists files it could not delete, delete those by hand in **Vercel → Storage → Blob**.
+6. Close the terminal window. Then delete the person from any spreadsheet an officer downloaded, and delete the emails the club exchanged with them if they asked for that.
+7. Reply that it is done.
+
+It deletes their account, sessions, applications, files, reviews about them, history and email records. Neon's own short history still has the rows for a little while, and then they are gone there too.
+
 ## Backup Recovery
+
+### The applicant portal (Neon and Blob)
+
+Nothing below covers the portal. The weekly backup is of Sanity only.
+
+- **Neon** (answers, scores, notes): the free plan keeps only a short history, hours and not weeks, to go back to. A mistake noticed right away can be undone in the Neon console (Vercel → Storage → `bai-portal-db` → Open in Neon → Restore). Later than that, there is no copy.
+- **Vercel Blob** (resumes): there is no backup and no undo.
+- **So at the end of each cycle**, once decisions are released, an admin opens **Review**, downloads the CSV and keeps it somewhere private that only current officers can open, such as a restricted folder in the club's Google Drive. Never in this repo, which is public. The CSV has the answers, stages and average scores. It has links to resumes, not the files, and no notes. It also leaves out that admin's own application, if they applied.
+- When someone asks to be deleted, their row in these files has to go too.
+
+### Sanity
 
 Weekly automated backups are performed via GitHub Actions every **Sunday at 04:00 UTC** (`.github/workflows/sanity-backup.yml`). Artifacts are retained for **90 days** under the name `sanity-backup-<run_id>` and downloadable from the GitHub Actions UI.
 

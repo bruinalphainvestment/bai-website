@@ -15,6 +15,13 @@
       "when": 1798587849787,
       "tag": "0001_review_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798593717010,
+      "tag": "0002_upload_limits",
+      "breakpoints": true
     }
   ]
 }

@@ -33,6 +33,13 @@ export function databaseUrl(): string {
   return need('DATABASE_URL');
 }
 
+/** Which database this is, for a person at a terminal. Holds no password. */
+export function databaseHost(): string {
+  return usesPglite()
+    ? 'the local one in .portal-dev/'
+    : new URL(databaseUrl()).hostname;
+}
+
 /**
  * True only for someone's own machine: not Vercel, and a portal that lives at
  * localhost. Every shortcut for local work asks this, so moving the site to

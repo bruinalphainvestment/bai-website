@@ -250,6 +250,73 @@ describe('submitting', () => {
     });
   });
 
+  it('writes nothing when officers already have these answers and this form', async () => {
+    const cycle = makeCycle();
+    const { applicant, draft } = await start(cycle);
+    const stored = async () => ({
+      rows: await db
+        .select()
+        .from(portalApplication)
+        .where(eq(portalApplication.id, draft.id)),
+      events: await db
+        .select()
+        .from(portalEvent)
+        .where(eq(portalEvent.applicationId, draft.id)),
+    });
+    await submit(applicant, cycle, { answers: { why: 'v1' }, version: 0 });
+    const before = await stored();
+    const again = { answers: { why: 'v1', sample: '' }, version: 1 };
+    for (let times = 0; times < 3; times++) {
+      expect(await submit(applicant, cycle, again)).toMatchObject({
+        ok: true,
+        application: { version: 1, hasUnsubmittedChanges: false },
+      });
+    }
+    expect(await stored()).toEqual(before);
+
+    // Going back to what was submitted changes the draft and nothing else.
+    await saveDraft(applicant, cycle, { answers: { why: 'v2' }, version: 1 });
+    expect(
+      await submit(applicant, cycle, { answers: { why: 'v1' }, version: 2 }),
+    ).toMatchObject({
+      ok: true,
+      application: {
+        version: 3,
+        answers: { why: 'v1' },
+        submittedAt: before.rows[0]?.submittedAt?.toISOString(),
+        hasUnsubmittedChanges: false,
+      },
+    });
+    expect((await stored()).events).toEqual(before.events);
+  });
+
+  it('counts as new with another form, or for someone whose address changed', async () => {
+    const cycle = makeCycle();
+    const { applicant, draft } = await start(cycle);
+    const answers = { why: 'v1' };
+    await submit(applicant, cycle, { answers, version: 0 });
+    const [section] = cycle.sections;
+    if (!section) throw new Error('no section');
+    const reworded = {
+      ...cycle,
+      sections: [{ ...section, title: 'New title' }],
+    };
+    expect(
+      await submit(applicant, reworded, { answers, version: 1 }),
+    ).toMatchObject({
+      application: { version: 2, submittedForm: reworded.sections },
+    });
+    const moved = { ...applicant, email: `new-${applicant.email}` };
+    expect(
+      await submit(moved, reworded, { answers, version: 2 }),
+    ).toMatchObject({ application: { version: 3 } });
+    const [row] = await db
+      .select({ email: portalApplication.applicantEmail })
+      .from(portalApplication)
+      .where(eq(portalApplication.id, draft.id));
+    expect(row?.email).toBe(moved.email);
+  });
+
   it('does not count empty fields in the draft as changes', async () => {
     const cycle = makeCycle();
     const { applicant } = await start(cycle);

@@ -9,6 +9,18 @@ export function csvCell(value: string | number | null): string {
   return `"${(isFormula ? `'${text}` : text).replaceAll('"', '""')}"`;
 }
 
+/** Swedish writes dates the way spreadsheets read and sort them. */
+const pacificStamp = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Los_Angeles',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+});
+
+/** "2027-01-11 23:59:00", in the club's own time zone. */
+export function toPacific(date: Date): string {
+  return pacificStamp.format(date);
+}
+
 /** Starts with a byte order mark, without which Excel misreads accents. */
 export function toCsv(rows: (string | number | null)[][]): string {
   return `\uFEFF${rows.map((row) => `${row.map(csvCell).join(',')}\r\n`).join('')}`;

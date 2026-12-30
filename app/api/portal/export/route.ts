@@ -1,4 +1,5 @@
 import { checkOfficer, jsonError } from '@/lib/portal/access';
+import { toPacific } from '@/lib/portal/data/csv';
 import { exportApplications } from '@/lib/portal/data/export';
 
 /** CSV of the submitted applications of one cycle: `?cycle=<id>`. Officers only. */
@@ -9,7 +10,7 @@ export async function GET(request: Request): Promise<Response> {
   const cycleId = new URL(request.url).searchParams.get('cycle');
   if (!cycleId) return jsonError(400, 'Choose a cycle to export.');
 
-  const day = new Date().toISOString().slice(0, 10);
+  const day = toPacific(new Date()).slice(0, 10);
   return new Response(await exportApplications(viewer, cycleId), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',

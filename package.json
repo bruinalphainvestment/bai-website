@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "dev:portal": "PORTAL_DB=pglite PORTAL_TEST_AUTH=1 PORTAL_FIXTURE=open next dev",
     "portal:migrate": "bun lib/portal/db/migrate.ts",
+    "portal:delete-person": "bun --preload ./scripts/outside-next.mjs scripts/delete-person.ts",
     "test:lh": "lhci autorun",
     "seed": "bunx tsx sanity/seed/seed.ts",
     "migrate:camelcase": "bun run --bun sanity/seed/migrate-to-camelcase.ts",

@@ -272,21 +272,39 @@ export async function submit(
       cycle,
       validateAnswers(cycle.sections, input.answers, 'submit'),
     );
+    const isValid = Object.keys(errors).length === 0;
+    const isAnswered =
+      isValid && isDeepStrictEqual(row.submittedAnswers, answers);
     if (row.version !== input.version) {
-      const isRepeat =
-        Object.keys(errors).length === 0 &&
-        isDeepStrictEqual(row.submittedAnswers, answers) &&
-        isDeepStrictEqual(row.answers, answers);
+      const isRepeat = isAnswered && isDeepStrictEqual(row.answers, answers);
       const application = await toMine(tx, row);
       return isRepeat
         ? { ok: true, application }
         : { ok: false, reason: 'conflict', application };
     }
-    if (Object.keys(errors).length > 0) {
-      return { ok: false, reason: 'invalid', errors };
-    }
+    if (!isValid) return { ok: false, reason: 'invalid', errors };
 
     const now = new Date();
+    // Officers already have exactly this, so there is nothing to tell them.
+    const isSubmitted =
+      isAnswered &&
+      isDeepStrictEqual(row.submittedForm, cycle.sections) &&
+      row.applicantName === viewer.name &&
+      row.applicantEmail === viewer.email;
+    if (isSubmitted) {
+      if (isDeepStrictEqual(withoutEmpty(row.answers), answers)) {
+        return { ok: true, application: await toMine(tx, row) };
+      }
+      // The draft had moved on and is now back at what was submitted.
+      const [draft] = await tx
+        .update(portalApplication)
+        .set({ answers, version: row.version + 1, savedAt: now })
+        .where(eq(portalApplication.id, row.id))
+        .returning();
+      if (!draft) throw new Error('application row missing');
+      return { ok: true, application: await toMine(tx, draft) };
+    }
+
     const [updated] = await tx
       .update(portalApplication)
       .set({

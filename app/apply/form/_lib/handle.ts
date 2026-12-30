@@ -37,12 +37,13 @@ const writeSchema = latestSchema.extend({
 });
 
 /**
- * The current cycle as it is right now. Which cycle that is comes from the
- * cached portal page; its dates and questions are read again.
+ * The current cycle, with dates and questions at most 15 seconds old. Which
+ * cycle that is comes from the cached portal page. Every save asks, so the
+ * reads are shared.
  */
 export async function loadCurrentCycle(): Promise<Cycle | null> {
   const { cycle } = await loadPortal();
-  return cycle && loadCycle(cycle.id, { fresh: true });
+  return cycle && loadCycle(cycle.id, { fresh: 'shared' });
 }
 
 function reply(body: object, status = 200): Response {

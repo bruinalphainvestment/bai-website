@@ -65,6 +65,10 @@ export function createAuth(db: Db) {
           : undefined,
     },
     account: {
+      // In the database, every sign-in that someone gives up on would leave a row
+      // that nothing removes. The cookie is encrypted, and the callback is refused
+      // unless Google sends back the code inside it.
+      storeStateStrategy: 'cookie',
       updateAccountOnSignIn: false,
       // A Google account is its own person. Linking by email would hand an
       // address that was given to someone new the application of whoever had it.

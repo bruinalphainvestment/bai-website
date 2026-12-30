@@ -38,14 +38,27 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 4. `stage` is internal. Applicants see `releasedStage`, which changes only when an admin releases it. Nothing sent to an applicant's browser may contain `stage`, scores, notes or reviewer names.
 5. Saving and submitting are refused on the server outside the open window. A submitted application can be edited and resubmitted until the close date.
 6. Submitting stores the form as it was (`submittedForm`), so later edits in Sanity never break an old application.
-7. An email is recorded before it is sent. A resubmission or a bulk resend never sends one twice; a new release always sends one. An email that may have arrived shows as `unknown`, and only an admin's retry of that one email sends it again.
+7. An email is recorded before it is sent. A resubmission or a bulk resend never sends one twice; a new release always sends one. An email that may have arrived shows as `unknown`, and only an admin's retry of that one email sends it again. One left in the queue for over two minutes shows as `failed`. The bulk resend covers confirmations (`received`) and the news about the released stage.
 8. An officer can't see, score, move, release or export their **own** application. To them it looks like it doesn't exist, though they still have `/status` like any applicant.
 9. A database error is thrown on without the query's values (`lib/portal/db/safe.ts`), because Next prints what nobody catches. Reach the database only through `getDb()`.
 10. Every write from an open page names the account the page was made for, and is refused when someone else has signed in since. Sessions keep no IP address or browser.
+11. An upload is counted before it is sent to Blob (`portal_upload`), and refused once a limit is reached: see below.
+12. Submitting what officers already have, with the same form, is a success that writes nothing and adds nothing to the history.
+
+## Limits of the free plans
+
+| Service             | What it allows                  | What the portal does                                                                                                                                                                                                                                                                          |
+| :------------------ | :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel Blob (Hobby) | 1 GB, and 2,000 uploads a month | Going over locks the store for 30 days, and then officers can't open resumes. So uploads stop at 900 MB or 1,800 in 31 days, and applicants are asked to email the club. One person gets 30 uploads in 24 hours and 20 stored files. The numbers are at the top of `lib/portal/data/files.ts` |
+| Sanity (free)       | 250,000 uncached reads a month  | Saves, uploads and submits on one server share one fresh read of the cycle for 15 seconds, so a change to dates or questions can take that long to count                                                                                                                                      |
+
+When uploads are refused for everyone, the Vercel log says `[portal] uploads are refused`, with the limit that was reached.
 
 ## Working on it
 
 - `bun run dev:portal` runs it at `http://apply.localhost:3000` with a database in `.portal-dev/`, sign-in by email and password, and a sample cycle. `PORTAL_FIXTURE=upcoming|open|closed` picks its state. These switches work only at a localhost address, never on Vercel.
 - `bun run test` runs the unit tests against an in-memory Postgres. `bunx playwright test -c playwright.portal.config.ts` runs the browser tests.
 - After changing `lib/portal/db/schema.ts`: `bunx drizzle-kit generate`, commit the new file in `drizzle/`, then run `bun run portal:migrate` with the production `DATABASE_URL_UNPOOLED` before deploying.
-- Reads that decide something from the cycle's dates use `loadCycle(id, { fresh: true })`; page views may use the cached copy.
+- Page views may use the cached copy of the cycle. The form's own requests use `loadCurrentCycle()`, which shares a fresh read (`{ fresh: 'shared' }`). Anything that sends emails uses `loadCycle(id, { fresh: true })`, so that it never sends old wording.
+- `bun run portal:delete-person -- --email <email>` deletes one person's data when they ask. The procedure is in [HANDOFF.md](./HANDOFF.md#deleting-someones-application-data).
+- The CSV gives times in Pacific time, like the pages.

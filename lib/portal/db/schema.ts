@@ -191,6 +191,21 @@ export const portalFile = pgTable(
   ],
 );
 
+/**
+ * One row per file sent to the store, kept or not, for the limits in
+ * data/files.ts. Rows go once they are too old to count. When a person is
+ * deleted theirs stay without the name, because the store counted them too.
+ */
+export const portalUpload = pgTable(
+  'portal_upload',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('portal_upload_created_idx').on(t.createdAt)],
+);
+
 export const portalReview = pgTable(
   'portal_review',
   {
@@ -268,6 +283,8 @@ export const portalEmail = pgTable(
     status: text('status').$type<EmailStatus>().notNull().default('queued'),
     /** A code from the mail service, never message content. */
     error: text('error'),
+    /** When it last joined the queue. One that waits for long has been missed. */
+    queuedAt: at('queued_at').notNull().defaultNow(),
     attemptedAt: at('attempted_at'),
     sentAt: at('sent_at'),
     createdAt: createdAt(),

@@ -7,9 +7,9 @@ import { POST as postFile } from '@/app/api/portal/files/route';
 
 import { getAuth } from './auth';
 import { getMine, saveDraft, submit } from './data/applications';
-import { MAX_FILES_PER_USER } from './data/files';
+import { MAX_FILES_PER_USER, MAX_UPLOADS_PER_MONTH } from './data/files';
 import type { Db } from './db';
-import { portalFile, portalOfficer, session } from './db/schema';
+import { portalFile, portalOfficer, portalUpload, session } from './db/schema';
 import {
   closed,
   DOCX,
@@ -27,8 +27,14 @@ vi.mock('./files/store', async () => ({
 }));
 
 const cycles = new Map<string, Cycle>();
+/** The one that was made last. */
+let currentId = '';
 vi.mock('./form/load', () => ({
   loadCycle: async (id: string) => cycles.get(id) ?? null,
+  loadPortal: async () => ({
+    landing: { contactEmail: 'club@example.com' },
+    cycle: cycles.get(currentId) ?? null,
+  }),
 }));
 
 const HOST = 'apply.localhost:3000';
@@ -45,6 +51,7 @@ beforeAll(async () => {
 function newCycle(): Cycle {
   const cycle = makeCycle();
   cycles.set(cycle.id, cycle);
+  currentId = cycle.id;
   return cycle;
 }
 
@@ -294,6 +301,22 @@ describe('uploading', () => {
     });
     expect(response.status).toBe(409);
   });
+
+  it('says whom to email when nobody can upload', async () => {
+    const { id: cycleId } = newCycle();
+    const { cookie } = await signUp();
+    await db
+      .insert(portalUpload)
+      .values(Array.from({ length: MAX_UPLOADS_PER_MONTH }, () => ({})));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await upload({ cycleId, cookie });
+    logged.mockRestore();
+    await db.delete(portalUpload);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: expect.stringContaining('club@example.com'),
+    });
+  });
 });
 
 describe('reading a file', () => {
@@ -365,5 +388,19 @@ describe('exporting', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/csv');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+
+    // Evening in Los Angeles, and already the next day in UTC.
+    vi.useFakeTimers({
+      now: new Date('2027-01-12T04:00:00Z'),
+      toFake: ['Date'],
+    });
+    const evening = await exportCsv(
+      new Request(`${ORIGIN}/api/portal/export?cycle=${cycle.id}`, {
+        headers: { cookie: (await signUp('reviewer')).cookie },
+      }),
+    ).finally(() => vi.useRealTimers());
+    expect(evening.headers.get('content-disposition')).toContain(
+      'applications-2027-01-11.csv',
+    );
   });
 });

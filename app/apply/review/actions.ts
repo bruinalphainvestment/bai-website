@@ -21,7 +21,7 @@ import {
 import { ForbiddenError } from '@/lib/portal/data/shared';
 import type { EmailStatus } from '@/lib/portal/db/schema';
 import { loadCycle, loadPortal } from '@/lib/portal/form/load';
-import { STAGES } from '@/lib/portal/types';
+import { STAGES, type Cycle } from '@/lib/portal/types';
 
 /**
  * Anyone can call these with anything, so each checks who is asking and what
@@ -45,6 +45,12 @@ export async function setStageAction(
   return isSaved;
 }
 
+/** Read again for every batch: an email can't be taken back once it says the old words. */
+async function currentCycleNow(): Promise<Cycle | null> {
+  const { cycle } = await loadPortal();
+  return cycle && loadCycle(cycle.id, { fresh: true });
+}
+
 const releaseSchema = z.array(stageSchema).min(1).max(2000);
 
 /** Null when the input is wrong or no cycle is current. */
@@ -54,17 +60,17 @@ export async function releaseAction(
   const viewer = await requireAdmin();
   const parsed = releaseSchema.safeParse(input);
   if (!parsed.success) return null;
-  const { cycle } = await loadPortal();
+  const cycle = await currentCycleNow();
   if (!cycle) return null;
   const result = await releaseStages(viewer, cycle, parsed.data);
   refresh();
   return result;
 }
 
-/** Sends the update emails that are known not to have gone out. Null when no cycle is current. */
+/** Sends the emails that are known not to have gone out. Null when no cycle is current. */
 export async function resendAction(): Promise<{ requeued: number } | null> {
   const viewer = await requireAdmin();
-  const { cycle } = await loadPortal();
+  const cycle = await currentCycleNow();
   if (!cycle) return null;
   const { requeued } = await resendUndelivered(viewer, cycle);
   refresh();
@@ -105,7 +111,8 @@ export async function retryEmailAction(
 
   // An application from an earlier cycle gets that cycle's email.
   const application = await getApplication(viewer, applicationId);
-  const cycle = application && (await loadCycle(application.cycleId));
+  const cycle =
+    application && (await loadCycle(application.cycleId, { fresh: true }));
   if (!cycle) return 'nothingToDo';
 
   const status = await retryEmail(viewer, cycle, emailId);

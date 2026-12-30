@@ -14,7 +14,7 @@ import {
 import { viewerFromHeaders } from './access';
 import { createAuth, getAuth, handleAuthRequest } from './auth';
 import type { Db } from './db';
-import { account, portalOfficer, user } from './db/schema';
+import { account, portalOfficer, user, verification } from './db/schema';
 import { useTestDb } from './db/testing';
 import { isLocal, usesPglite } from './env';
 import { getStore } from './files/store';
@@ -143,35 +143,94 @@ describe('the test sign-in', () => {
   });
 });
 
-describe('Google', () => {
-  /** Goes to Google and back, with the token endpoint answering for `claims`. */
-  async function signIn(claims: Record<string, unknown>) {
-    const auth = createAuth(db);
-    const started = await auth.handler(
-      post('/sign-in/social', { provider: 'google', callbackURL: '/form' }),
-    );
-    const { url } = (await started.json()) as { url: string };
-    const google = new URL(url);
+/** Up to Google's page. The cookie is what this browser brings back from there. */
+async function startSignIn() {
+  const started = await handleAuthRequest(
+    post('/sign-in/social', { provider: 'google', callbackURL: '/form' }),
+  );
+  const { url } = (await started.json()) as { url: string };
+  const google = new URL(url);
+  const state = google.searchParams.get('state') ?? '';
+  return { google, state, cookie: cookies(started) };
+}
 
-    const encode = (part: object) =>
-      Buffer.from(JSON.stringify(part)).toString('base64url');
-    vi.stubGlobal('fetch', async () =>
-      Response.json({
-        access_token: 'google-access',
-        refresh_token: 'google-refresh',
-        id_token: `${encode({ alg: 'none' })}.${encode(claims)}.x`,
-        expires_in: 3600,
-        token_type: 'Bearer',
-      }),
-    );
-    const callback = new URL(`${ORIGIN}/api/auth/callback/google`);
-    callback.searchParams.set('code', 'code');
-    callback.searchParams.set('state', google.searchParams.get('state') ?? '');
-    const finished = await auth.handler(
-      new Request(callback, { headers: { cookie: cookies(started) } }),
-    );
-    return { google, finished };
+/** Back from Google, with the token endpoint answering for `claims`. */
+function comeBack(
+  claims: Record<string, unknown>,
+  { state, cookie }: { state: string; cookie: string },
+) {
+  const encode = (part: object) =>
+    Buffer.from(JSON.stringify(part)).toString('base64url');
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      access_token: 'google-access',
+      refresh_token: 'google-refresh',
+      id_token: `${encode({ alg: 'none' })}.${encode(claims)}.x`,
+      expires_in: 3600,
+      token_type: 'Bearer',
+    }),
+  );
+  const callback = new URL(`${ORIGIN}/api/auth/callback/google`);
+  callback.searchParams.set('code', 'code');
+  callback.searchParams.set('state', state);
+  return handleAuthRequest(new Request(callback, { headers: { cookie } }));
+}
+
+describe('Google', () => {
+  beforeEach(async () => {
+    // Auth is built once per database, and earlier tests had other settings.
+    db = await useTestDb();
+  });
+
+  async function signIn(claims: Record<string, unknown>) {
+    const started = await startSignIn();
+    const finished = await comeBack(claims, started);
+    return { google: started.google, finished };
   }
+
+  it('keeps a sign-in under way in the browser, so giving up leaves nothing', async () => {
+    const { state, cookie } = await startSignIn();
+    expect(await db.select().from(verification)).toEqual([]);
+    // Encrypted: the browser can't read or change what it holds.
+    expect(state).toBeTruthy();
+    expect(cookie).not.toContain(state);
+  });
+
+  it('refuses a callback that this browser did not ask for', async () => {
+    const claims = {
+      sub: 'google-forged',
+      email: 'forged@example.com',
+      email_verified: true,
+      name: 'Forged',
+    };
+    const mine = await startSignIn();
+    const theirs = await startSignIn();
+    const forged = [
+      { state: theirs.state, cookie: '' },
+      { state: theirs.state, cookie: mine.cookie },
+      { state: '', cookie: mine.cookie },
+      { state: mine.state, cookie: `${mine.cookie.slice(0, -4)}0000` },
+    ];
+    for (const attempt of forged) {
+      const response = await comeBack(claims, attempt);
+      const location = new URL(response.headers.get('location') ?? '');
+      expect(location.origin).toBe(ORIGIN);
+      expect(location.searchParams.get('signin')).toBe('failed');
+      expect(cookies(response)).not.toContain('session_token=');
+    }
+    expect(await db.select().from(user)).toEqual([]);
+    const { finished } = await signIn(claims);
+    expect(finished.headers.get('location')).toBe('/form');
+  });
+
+  it('gives a sign-in ten minutes', async () => {
+    const started = await startSignIn();
+    vi.useFakeTimers({ now: Date.now() + 11 * 60 * 1000, toFake: ['Date'] });
+    const response = await comeBack({ sub: 'late' }, started).finally(() =>
+      vi.useRealTimers(),
+    );
+    expect(response.headers.get('location')).toContain('signin=failed');
+  });
 
   it('shows the account chooser and stores no Google tokens', async () => {
     const claims = {
@@ -269,6 +328,7 @@ describe('when the database fails', () => {
     vi.stubEnv('PORTAL_TEST_AUTH', '1');
     // The last test's auth was built without the flag.
     db = await useTestDb();
+    const started = await startSignIn();
     await db.execute(sql`alter table portal_user rename to hidden`);
     const printed: unknown[] = [];
     for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
@@ -282,11 +342,14 @@ describe('when the database fails', () => {
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain('secret');
 
-    await db.execute(sql`alter table portal_verification rename to hidden_too`);
-    const callback = await handleAuthRequest(
-      new Request(
-        `${ORIGIN}/api/auth/callback/google?code=secret&state=secret`,
-      ),
+    const callback = await comeBack(
+      {
+        sub: 'google-secret',
+        email: 'secret@example.com',
+        email_verified: true,
+        name: 'secret',
+      },
+      started,
     );
     expect(callback.headers.get('location')).toMatch(
       `${ORIGIN}/?signin=failed&error=`,

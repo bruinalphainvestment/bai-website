@@ -12,7 +12,7 @@ import {
   type ReviewRound,
   type Viewer,
 } from '../types';
-import { toCsv } from './csv';
+import { toCsv, toPacific } from './csv';
 import { listApplications, reviewable } from './review';
 import { recordEvent } from './shared';
 
@@ -89,7 +89,7 @@ export async function exportApplications(
     [
       'Name',
       'Email',
-      'Submitted',
+      'Submitted (Pacific)',
       'Stage',
       'Released stage',
       ...REVIEW_ROUNDS.map((round) => ROUND_LABELS[round]),
@@ -100,7 +100,7 @@ export async function exportApplications(
       return [
         item.name,
         item.email,
-        item.submittedAt,
+        toPacific(new Date(item.submittedAt)),
         item.stage,
         item.releasedStage,
         ...REVIEW_ROUNDS.map((round) => {

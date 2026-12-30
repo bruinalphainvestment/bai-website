@@ -14,6 +14,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import { getDb } from '../db';
@@ -97,6 +98,8 @@ export type ApplicationListItem = {
    * the first release. Anything but `sent` needs an admin's eye.
    */
   updateEmail: { id: string; status: EmailStatus } | null;
+  /** The email that confirms the first submission. The same goes for it. */
+  receivedEmail: { id: string; status: EmailStatus } | null;
   rounds: Record<ReviewRound, RoundSummary>;
 };
 
@@ -136,7 +139,7 @@ export type ApplicationDetail = ApplicationListItem & {
     error: string | null;
     sentAt: string | null;
   }[];
-  /** Newest first. */
+  /** Newest first, and not every resubmission. */
   events: {
     id: string;
     actor: string;
@@ -154,6 +157,14 @@ function emptyRounds(): Record<ReviewRound, RoundSummary> {
     ]),
   ) as Record<ReviewRound, RoundSummary>;
 }
+
+/** The history shows this many entries at most. */
+const MAX_EVENTS = 500;
+/** And of an applicant's resubmissions, which nothing limits, only the latest. */
+const MAX_RESUBMITS = 20;
+
+/** Beside `portalEmail`, which is the one about the stage. */
+const received = alias(portalEmail, 'received');
 
 /** Joins an application to the email about the stage it shows now. */
 const isAboutReleasedStage = and(
@@ -176,9 +187,17 @@ async function selectItems(
       stage: portalApplication.stage,
       releasedStage: portalApplication.releasedStage,
       updateEmail: { id: portalEmail.id, status: shownStatus() },
+      receivedEmail: { id: received.id, status: shownStatus(received) },
     })
     .from(portalApplication)
     .leftJoin(portalEmail, isAboutReleasedStage)
+    .leftJoin(
+      received,
+      and(
+        eq(received.applicationId, portalApplication.id),
+        eq(received.kind, 'received'),
+      ),
+    )
     .where(and(reviewable(viewer), where))
     .orderBy(desc(portalApplication.submittedAt));
 
@@ -277,7 +296,15 @@ export async function getApplication(
   if (!item || !row?.answers || !row.form) return null;
   const { cycleId, answers, form, releasedAt } = row;
 
-  const [files, reviews, emails, events] = await Promise.all([
+  const selectEvents = (isWanted: ReturnType<typeof eq>, limit: number) =>
+    db
+      .select()
+      .from(portalEvent)
+      .where(and(eq(portalEvent.applicationId, id), isWanted))
+      .orderBy(desc(portalEvent.createdAt))
+      .limit(limit);
+
+  const [files, reviews, emails, events, resubmits] = await Promise.all([
     db.select().from(portalFile).where(eq(portalFile.applicationId, id)),
     db
       .select()
@@ -289,12 +316,13 @@ export async function getApplication(
       .from(portalEmail)
       .where(eq(portalEmail.applicationId, id))
       .orderBy(asc(portalEmail.createdAt)),
-    db
-      .select()
-      .from(portalEvent)
-      .where(eq(portalEvent.applicationId, id))
-      .orderBy(desc(portalEvent.createdAt)),
+    // Apart, so that resubmitting can't push out what officers did.
+    selectEvents(ne(portalEvent.type, 'resubmit'), MAX_EVENTS),
+    selectEvents(eq(portalEvent.type, 'resubmit'), MAX_RESUBMITS),
   ]);
+  const history = [...events, ...resubmits].sort(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+  );
 
   return {
     ...item,
@@ -324,7 +352,7 @@ export async function getApplication(
       error,
       sentAt: sentAt?.toISOString() ?? null,
     })),
-    events: events.map(({ id: eventId, actor, type, data, createdAt }) => ({
+    events: history.map(({ id: eventId, actor, type, data, createdAt }) => ({
       id: eventId,
       actor,
       type,
@@ -623,10 +651,11 @@ export async function releaseStages(
 }
 
 /**
- * Sends every email about a currently released stage that didn't go out: never
- * attempted, failed or skipped. An `unknown` one, or one cut off mid-send, may
- * have arrived, so it is left for retryEmail. Two admins at
- * once are safe: whoever claims a row first sends it, and the other finds it taken.
+ * Sends every confirmation, and every email about a currently released stage,
+ * that didn't go out: never attempted, failed or skipped. An `unknown` one, or
+ * one cut off mid-send, may have arrived, so it is left for retryEmail. Two
+ * admins at once are safe: whoever claims a row first sends it, and the other
+ * finds it taken.
  */
 export async function resendUndelivered(
   viewer: Viewer,
@@ -638,11 +667,20 @@ export async function resendUndelivered(
     const current = tx
       .select({ id: portalEmail.id })
       .from(portalEmail)
-      .innerJoin(portalApplication, isAboutReleasedStage)
-      .where(and(reviewable(viewer), eq(portalApplication.cycleId, cycle.id)));
+      .innerJoin(
+        portalApplication,
+        eq(portalApplication.id, portalEmail.applicationId),
+      )
+      .where(
+        and(
+          reviewable(viewer),
+          eq(portalApplication.cycleId, cycle.id),
+          or(isAboutReleasedStage, eq(portalEmail.kind, 'received')),
+        ),
+      );
     const rows = await tx
       .update(portalEmail)
-      .set({ status: 'queued', error: null })
+      .set({ status: 'queued', error: null, queuedAt: new Date() })
       .where(and(isUndelivered(), inArray(portalEmail.id, current)))
       .returning({ id: portalEmail.id });
     if (rows.length > 0) {

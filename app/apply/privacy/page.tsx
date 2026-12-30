@@ -36,6 +36,12 @@ const sectionsFor = (contactEmail: string): Section[] => [
           read it once you submit it. We use your email address to send you
           updates about it.
         </p>
+        <p>
+          Officers add scores, notes and the stage your application is at. This
+          site also keeps a history of changes to your application and of the
+          emails we sent you. Officers can download applications as a
+          spreadsheet.
+        </p>
         <p>We don’t sell your information or use it for ads.</p>
       </>
     ),
@@ -60,15 +66,21 @@ const sectionsFor = (contactEmail: string): Section[] => [
   {
     heading: 'Seeing or deleting it',
     body: (
-      <p>
-        Your status page shows what you submitted in the current application
-        round. It doesn’t show earlier rounds. To get a copy of everything we
-        have about you, or to have it deleted, email{' '}
-        <a href={`mailto:${contactEmail}`} className="ap-link break-words">
-          {contactEmail}
-        </a>
-        .
-      </p>
+      <>
+        <p>
+          Your status page shows what you submitted in the current application
+          round. It doesn’t show earlier rounds.
+        </p>
+        <p>
+          We keep applications after the decision, until someone asks us to
+          delete theirs. To get a copy of everything we have about you, or to
+          have it deleted, email{' '}
+          <a href={`mailto:${contactEmail}`} className="ap-link break-words">
+            {contactEmail}
+          </a>
+          .
+        </p>
+      </>
     ),
   },
 ];

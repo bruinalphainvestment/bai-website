@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { and, eq, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { after } from 'next/server';
 
 import { getDb, type Tx } from '../db';
@@ -26,8 +27,8 @@ const BATCH_BUDGET_MS = 45_000;
 /** The pause after a throttled send. It doubles each time in a row. */
 const FIRST_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 15_000;
-/** Far past any batch, so an attempt this old was cut off mid-send. */
-const STALE_ATTEMPT_MS = 2 * 60 * 1000;
+/** Far past any batch: an attempt this old was cut off, and nothing this old still waits its turn. */
+const STALE_MS = 2 * 60 * 1000;
 const OUTCOME_TRIES = 3;
 
 /** Known not to have gone out. Everything else needs an admin to decide. */
@@ -56,6 +57,7 @@ export async function queueEmails(
           to: sql`excluded."to"`,
           status: 'queued',
           error: null,
+          queuedAt: new Date(),
           attemptedAt: null,
           sentAt: null,
         },
@@ -82,11 +84,22 @@ export async function queueEmails(
     .map(({ id }) => id);
 }
 
+/** The columns that say how an email is doing, also when the table has an alias. */
+type StatusColumns = Record<'status' | 'queuedAt' | 'attemptedAt', AnyPgColumn>;
+
 /** An attempt that started too long ago to still be running. */
-function isStuck(): SQL | undefined {
+function isStuck(email: StatusColumns = portalEmail): SQL | undefined {
   return and(
-    eq(portalEmail.status, 'sending'),
-    lt(portalEmail.attemptedAt, new Date(Date.now() - STALE_ATTEMPT_MS)),
+    eq(email.status, 'sending'),
+    lt(email.attemptedAt, new Date(Date.now() - STALE_MS)),
+  );
+}
+
+/** Still waiting although its batch is long over, so nobody is going to send it. */
+function isMissed(email: StatusColumns): SQL | undefined {
+  return and(
+    eq(email.status, 'queued'),
+    lt(email.queuedAt, new Date(Date.now() - STALE_MS)),
   );
 }
 
@@ -95,9 +108,14 @@ export function isUndelivered(): SQL | undefined {
   return inArray(portalEmail.status, [...SAFE_TO_SEND, 'skipped']);
 }
 
-/** The status for officers. A cut-off attempt may have arrived: `unknown`. */
-export function shownStatus(): SQL<EmailStatus> {
-  return sql<EmailStatus>`case when ${isStuck()} then 'unknown' else ${portalEmail.status} end`;
+/**
+ * The status for officers. A cut-off attempt may have arrived: `unknown`. One
+ * that was left in the queue never went out: `failed`.
+ */
+export function shownStatus(
+  email: StatusColumns = portalEmail,
+): SQL<EmailStatus> {
+  return sql<EmailStatus>`case when ${isStuck(email)} then 'unknown' when ${isMissed(email)} then 'failed' else ${email.status} end`;
 }
 
 type Delivery = {
