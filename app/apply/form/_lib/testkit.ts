@@ -21,7 +21,8 @@ import type {
   Question,
 } from '@/lib/portal/types';
 
-import { sameAnswers } from '../../_components/answers';
+import { asSubmitted, sameAnswers } from '../../_components/answers';
+import type { SignOutTask } from '../../_components/sign-out';
 import { answerWrite, cycleNow, formIdOf, type WriteBody } from './answer-write';
 import type { UploadReply } from './api';
 import type { DraftSource, DraftStore } from './draft-store';
@@ -62,8 +63,17 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 type Version = {
   answers: Answers;
   submitted: Answers | null;
+  /** The questions these were answers to. */
+  submittedForm?: FormSection[];
   /** The page that wrote it. */
   writer: string;
+  request?: RequestId;
+};
+
+type RequestId = {
+  id: string;
+  /** Submits from the same page that were still on their way when it was sent. */
+  behind: string[];
 };
 
 /** Follows `saveDraft` and `submit` in lib/portal/data/applications.ts. */
@@ -76,6 +86,8 @@ export class FakeServer {
   lostFiles = new Set<string>();
   onWrite: (before: Version, after: Version, isSubmit: boolean) => void =
     () => {};
+  /** Something that must never happen, for a test to throw when it looks. */
+  failure: unknown = null;
 
   constructor(public sections: FormSection[]) {}
 
@@ -138,7 +150,12 @@ export class FakeServer {
     };
   }
 
-  async answer(path: string, body: unknown, writer: string): Promise<unknown> {
+  async answer(
+    path: string,
+    body: unknown,
+    writer: string,
+    request: RequestId,
+  ): Promise<unknown> {
     if (!this.isSignedIn) return { ok: false, reason: 'signedOut' };
     const { cycle } = this;
     const now = cycleNow(cycle);
@@ -149,48 +166,67 @@ export class FakeServer {
       cycle,
       this.read(),
       copy(body) as WriteBody,
-      async (input) => this.write(cycle, input, path === 'submit', writer),
+      async (input) =>
+        this.write(cycle, input, path === 'submit', { writer, request }),
       async () => this.read(),
     );
+    if (path === 'submit' && !reply.ok && reply.reason === 'conflict') {
+      const { version, answers } = body as WriteBody;
+      const { submitted } = this.now;
+      const isThere =
+        submitted !== null &&
+        sameAnswers(submitted, asSubmitted(cycle.sections, answers as Answers));
+      const inTheWay = this.history[version + 1]?.request;
+      if (!isThere && inTheWay?.behind.includes(request.id)) {
+        throw new Error(`${writer} saved something in the way of its submit`);
+      }
+    }
     return copy({ ...now, ...reply });
   }
 
   /** Somebody else's write, straight into the database. */
   change(answers: Answers): void {
-    this.push({ ...this.now, answers: { ...this.now.answers, ...answers } });
-  }
-
-  private push(version: Omit<Version, 'writer'>, writer = 'somebody'): void {
-    this.history.push({ ...version, writer });
+    const { now } = this;
+    this.history.push({
+      ...now,
+      answers: { ...now.answers, ...answers },
+      writer: 'somebody',
+      request: undefined,
+    });
   }
 
   private write(
     cycle: Cycle,
     { answers: input, version }: SaveInput,
     isSubmit: boolean,
-    writer: string,
+    by: Pick<Version, 'writer' | 'request'>,
   ): SaveResult | SubmitResult {
     if (!this.isOpen) return { ok: false, reason: 'closed' };
     const { answers, errors } = this.check(cycle, input, isSubmit);
     const before = this.now;
-    const isRepeat =
-      sameAnswers(before.answers, answers) &&
-      (!isSubmit ||
-        (Object.keys(errors).length === 0 &&
-          sameAnswers(before.submitted ?? {}, answers) &&
-          before.submitted !== null));
+    const isValid = !isSubmit || Object.keys(errors).length === 0;
+    const isInDraft = sameAnswers(before.answers, answers);
+    const isAnswered =
+      isValid &&
+      before.submitted !== null &&
+      sameAnswers(before.submitted, answers);
+    const isSubmitted = isAnswered && before.submittedForm === cycle.sections;
     if (version !== this.version) {
-      if (!isRepeat) {
+      if (!isInDraft || (isSubmit && !isAnswered)) {
         return { ok: false, reason: 'conflict', application: this.read() };
       }
-    } else if (isSubmit && Object.keys(errors).length > 0) {
+    } else if (!isValid) {
       return { ok: false, reason: 'invalid', errors };
-    } else {
-      this.push(
-        { answers, submitted: isSubmit ? answers : before.submitted },
-        writer,
-      );
-      this.onWrite(before, this.now, isSubmit);
+    } else if (!isSubmit || !isSubmitted || !isInDraft) {
+      // Submitting what officers already have only brings the draft back to it.
+      const isNew = isSubmit && !isSubmitted;
+      this.history.push({
+        ...by,
+        answers,
+        submitted: isNew ? answers : before.submitted,
+        submittedForm: isNew ? cycle.sections : before.submittedForm,
+      });
+      this.onWrite(before, this.now, isNew);
     }
     return isSubmit
       ? { ok: true, application: this.read() }
@@ -235,11 +271,20 @@ class FakeStorage {
   }
 }
 
-/** A browser tab, which can show one page of the form after another. */
+/** The code a page runs, with a memory of its own. */
+type PageCode = Pick<
+  typeof import('./draft-stores'),
+  'draftStoreFor' | 'saveBackups'
+> & { tasks: SignOutTask[] };
+
+/** A browser tab, which can load one page of the form after another. */
 export class FakeTab {
   server!: FakeServer;
   storage = new FakeStorage();
+  /** Of the page in this tab, which lives on while they look at their status. */
   store: DraftStore | null = null;
+  /** What the form was rendered with, each time this page showed it. */
+  sources: DraftSource[] = [];
   /** The newest version the page on screen has had back. */
   heard = 0;
   page = '';
@@ -252,10 +297,12 @@ export class FakeTab {
   private document = Object.assign(new EventTarget(), {
     visibilityState: 'visible',
   });
+  private unmount: (() => void) | null = null;
+  private submitsInFlight = new Set<string>();
 
   constructor(
     private name: string,
-    private Store: typeof DraftStore,
+    private code: PageCode,
   ) {}
 
   /** A new tab in a new browser. */
@@ -278,21 +325,76 @@ export class FakeTab {
     return act();
   }
 
-  open(): DraftStore {
-    const source = this.server.source();
+  /** Loads the form. */
+  open(options?: { rendersTwice?: boolean }): DraftStore {
     this.pages += 1;
     this.page = `${this.name}${this.pages}`;
-    this.heard = source.application.version;
-    const store = new this.Store(source);
+    this.heard = 0;
+    this.sources = [];
+    return this.visit(this.server.source(), options);
+  }
+
+  /**
+   * Shows the form in the page that is there. After Back, that is with a source
+   * from before. React can render twice before it shows anything.
+   */
+  visit(
+    source: DraftSource,
+    { rendersTwice = false }: { rendersTwice?: boolean } = {},
+  ): DraftStore {
+    this.sources.push(source);
+    this.heard = Math.max(this.heard, source.application.version);
+    const store = this.render(source);
+    if (rendersTwice) this.render(source);
     this.store = store;
-    this.use(() => store.start());
+    this.unmount = this.use(() => store.start());
     return store;
   }
 
-  dispatch(type: string, more: object = {}): void {
-    this.use(() =>
-      this.window.dispatchEvent(Object.assign(new Event(type), more)),
-    );
+  /** Only the rendering. React may never show what comes of it. */
+  render(source: DraftSource): DraftStore {
+    return this.use(() => this.code.draftStoreFor(source));
+  }
+
+  get isShown(): boolean {
+    return this.unmount !== null;
+  }
+
+  /** Goes to another page of the portal by a link. */
+  goElsewhere(): void {
+    const { unmount } = this;
+    this.unmount = null;
+    if (unmount) this.use(unmount);
+  }
+
+  /** False when it was cancelled. */
+  dispatch(type: string, more: object = {}): boolean {
+    const event = Object.assign(new Event(type, { cancelable: true }), more);
+    return this.use(() => this.window.dispatchEvent(event));
+  }
+
+  /** Whether the browser would ask before it closes the page. */
+  get warns(): boolean {
+    return !this.dispatch('beforeunload');
+  }
+
+  /**
+   * As `sign-out.ts` does it, from any page. False when something isn't saved,
+   * and then nothing has happened.
+   */
+  async signOut(isForced = false): Promise<boolean> {
+    if (!isForced) {
+      const saves = [
+        ...this.code.tasks.map(({ save }) => save),
+        () => this.code.saveBackups(ACCOUNT),
+      ];
+      const saved = await Promise.all(saves.map((save) => this.use(save)));
+      if (saved.includes(false)) return false;
+    }
+    this.server.isSignedIn = false;
+    this.crash();
+    this.storage = new FakeStorage();
+    return true;
   }
 
   /** The person looks at another tab and comes back. */
@@ -319,11 +421,12 @@ export class FakeTab {
 
   /** Nothing in the page runs any more. */
   crash(): void {
-    const { store } = this;
-    if (!store) return;
     const kept = { ...this.storage };
-    this.use(() => store.retire());
+    // Forgets every store, as a new page would.
+    this.use(() => this.code.tasks.forEach(({ clear }) => clear()));
     this.storage = Object.assign(new FakeStorage(), kept);
+    this.submitsInFlight.clear();
+    this.unmount = null;
     this.store = null;
     this.page = '';
   }
@@ -339,7 +442,10 @@ export class FakeTab {
     const request = { path, body: copy(body), page };
     this.requests.push(request);
     const { arrivesIn, answeredIn } = this.fateOf(request);
-    return new Promise((resolve, reject) => {
+    const id = `${page} ${this.requests.length}`;
+    const behind = [...this.submitsInFlight];
+    if (path === 'submit') this.submitsInFlight.add(id);
+    const reply = new Promise((resolve, reject) => {
       const fail = () => reject(new Error('No answer'));
       if (arrivesIn === null) {
         setTimeout(fail, 100);
@@ -347,25 +453,29 @@ export class FakeTab {
       }
       setTimeout(fail, answeredIn === null ? arrivesIn + 100 : TIMEOUT_MS);
       setTimeout(() => {
-        void server.answer(path, request.body, page).then((reply) => {
-          if (answeredIn === null) return;
-          setTimeout(() => {
-            const { version, application } = reply as {
-              version?: number;
-              application?: MyApplication;
-            };
-            const isLate = arrivesIn + answeredIn >= TIMEOUT_MS;
-            if (this.page === page && !isLate) {
-              this.heard = Math.max(
-                this.heard,
-                application?.version ?? version ?? 0,
-              );
-            }
-            resolve(reply);
-          }, answeredIn);
-        });
+        void server
+          .answer(path, request.body, page, { id, behind })
+          .then((reply) => {
+            if (answeredIn === null) return;
+            setTimeout(() => {
+              const { version, application } = reply as {
+                version?: number;
+                application?: MyApplication;
+              };
+              const isLate = arrivesIn + answeredIn >= TIMEOUT_MS;
+              if (this.page === page && !isLate) {
+                this.heard = Math.max(
+                  this.heard,
+                  application?.version ?? version ?? 0,
+                );
+              }
+              resolve(reply);
+            }, answeredIn);
+          })
+          .catch((error: unknown) => (server.failure ??= error));
       }, arrivesIn);
     });
+    return reply.finally(() => this.submitsInFlight.delete(id));
   };
 }
 
@@ -393,9 +503,17 @@ export async function openTab(name: string): Promise<FakeTab> {
         tab().use(() => real.dropBackup(...args)),
       readBackup: (...args: Parameters<typeof real.readBackup>) =>
         tab().use(() => real.readBackup(...args)),
+      readBackups: (...args: Parameters<typeof real.readBackups>) =>
+        tab().use(() => real.readBackups(...args)),
     };
   });
-  const { DraftStore: Store } = await import('./draft-store');
-  holder.tab = new FakeTab(name, Store);
+  const tasks: SignOutTask[] = [];
+  vi.doMock('../../_components/sign-out', () => ({
+    onSignOut: (task: SignOutTask) => tasks.push(task),
+  }));
+  // It looks for a browser as it loads.
+  Object.assign(globalThis, { window: new EventTarget() });
+  const code = await import('./draft-stores');
+  holder.tab = new FakeTab(name, { ...code, tasks });
   return holder.tab;
 }

@@ -49,7 +49,7 @@ if (typeof window !== 'undefined') {
  */
 export async function saveBackups(account: string): Promise<boolean> {
   const left = readBackups(account).filter(
-    ({ application }) => !stores.has(application),
+    ({ application }) => !stores.get(application)?.isStarted,
   );
   const saved = await Promise.all(
     left.map(async (backup) => {

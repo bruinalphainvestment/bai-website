@@ -27,7 +27,7 @@ export type WriteRequest = LatestRequest & {
    */
   after?: {
     answers: Answers;
-    /** It is a submission on its way, which these answers must not get ahead of. */
+    /** A submission is on its way, which these answers must not get ahead of. */
     isRequired: boolean;
   };
 };

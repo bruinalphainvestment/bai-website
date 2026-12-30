@@ -521,6 +521,28 @@ test('refuses a file it can’t use, and replaces and removes one it can', async
   await expectSaved(page);
 });
 
+test('passes on whatever the server says about an upload', async ({ page }) => {
+  await signIn(page, 'Ravi Menon');
+  await page.goto('/form');
+  await expectSaved(page);
+  const message = 'We can’t take more files right now. Email the club for help.';
+  // A status and a reason this page has never heard of.
+  await page.route(
+    '**/api/portal/files',
+    (route) => route.fulfill({ status: 507, json: { error: message } }),
+    { times: 1 },
+  );
+  const upload = page.getByLabel('Upload your resume');
+  await upload.setInputFiles(samplePdf());
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(upload).toHaveAccessibleDescription(new RegExp(message));
+  await expectSaved(page);
+
+  await upload.setInputFiles(samplePdf());
+  await expect(page.getByRole('link', { name: /^Open/ })).toBeVisible();
+  await expect(page.getByText(message)).toHaveCount(0);
+});
+
 test('keeps what was typed through a lost connection', async ({
   page,
   context,

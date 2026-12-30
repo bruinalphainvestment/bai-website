@@ -169,6 +169,11 @@ export class DraftStore {
   private uploadCancels = new Map<string, () => void>();
 
   private listeners = new Set<() => void>();
+  /**
+   * Until `start` has read it, the copy in session storage is somebody's work
+   * that this store knows nothing about, and must leave alone.
+   */
+  private hasStarted = false;
   private stopWatching: (() => void) | null = null;
   /** The page is going away on purpose, so the browser needn't ask. */
   private leaving = false;
@@ -286,27 +291,47 @@ export class DraftStore {
 
   // ─── The page's life ──────────────────────────────────────────────────────
 
-  /** Whether a newly loaded page has questions this one can't show. */
-  isOutdatedBy({ formId, loadedAt }: DraftSource): boolean {
+  /** Whether it has taken over what an earlier page left in this tab. */
+  get isStarted(): boolean {
+    return this.hasStarted;
+  }
+
+  /**
+   * Whether a newly loaded page has questions this one can't show. A submit is
+   * seen through first: its answer says that the questions have changed.
+   */
+  isOutdatedBy(source: DraftSource): boolean {
+    return !this.submitting && this.hasNewerForm(source);
+  }
+
+  private hasNewerForm({ formId, loadedAt }: DraftSource): boolean {
     return (
       formId !== this.source.formId &&
       Date.parse(loadedAt) > Date.parse(this.source.loadedAt)
     );
   }
 
-  /** Takes in the copy from a newly loaded page, which can be an old one. */
-  receive({ formId, application }: DraftSource): void {
+  /**
+   * Takes in the copy from a newly loaded page, which can be an old one. React
+   * can also render the first page twice, so this may come before `start`.
+   */
+  receive(source: DraftSource): void {
     // Until `start` has asked.
     this.isVerified = false;
-    if (formId === this.source.formId) this.learn(application);
+    const isNewer = this.hasNewerForm(source);
+    if (isNewer) this.formChanged = true;
+    if (isNewer || source.formId === this.source.formId) {
+      this.learn(source.application);
+    }
     this.plan();
   }
 
   /** Call from an effect. Returns the cleanup. The store goes on without a page. */
   start(): () => void {
     this.leaving = false;
-    if (!this.stopWatching) {
+    if (!this.hasStarted) {
       this.restore();
+      this.hasStarted = true;
       this.stopWatching = this.watch();
     }
     void this.check();
@@ -332,7 +357,12 @@ export class DraftStore {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (this.leaving) return;
       const isTooLate = this.block === 'closed' || this.block === 'missing';
-      if ((this.isUnsaved() && !isTooLate) || this.isUploading()) {
+      // A submit can still be waiting for its turn, with everything saved.
+      if (
+        (this.isUnsaved() && !isTooLate) ||
+        this.submitting ||
+        this.isUploading()
+      ) {
         event.preventDefault();
       }
     };
@@ -379,15 +409,14 @@ export class DraftStore {
 
   /** Keeps a copy of what the server may not have, or no copy at all. */
   private backUp(): void {
-    if (this.retired) return;
+    if (this.retired || !this.hasStarted) return;
     if (this.isUnsaved()) writeBackup(this.toBackup());
     else dropBackup(this.source.application.id);
   }
 
   /** Goes on where an earlier page in this tab had to stop. */
   private restore(): void {
-    const { application } = this.source;
-    const backup = readBackup(application.id);
+    const backup = readBackup(this.source.application.id);
     if (!backup || backup.account !== this.source.account) return;
     const loaded = this.base;
     const { answers: mine, errors } = validateAnswers(
@@ -417,7 +446,7 @@ export class DraftStore {
       answers: this.clean(sent.answers),
     }));
     this.lastId = Math.max(0, ...this.pending.map(({ id }) => id));
-    this.learn(application);
+    this.learnAnswers(loaded);
   }
 
   /** No time to wait for what is in flight: what was typed since goes out now. */
@@ -606,8 +635,15 @@ export class DraftStore {
   }
 
   private save(): Promise<unknown> {
-    const isSending = [...this.flights.values()].some((sent) => sent?.isSubmit);
-    const request = saveRequest(this.toBackup(), isSending);
+    const inFlight = [...this.flights.values()];
+    // One that officers already have writes nothing, so nothing can follow it.
+    const isSubmitting = this.pending.some(
+      (sent) =>
+        sent.isSubmit &&
+        inFlight.includes(sent) &&
+        !this.isSubmitted(sent.answers),
+    );
+    const request = saveRequest(this.toBackup(), isSubmitting);
     const sent = this.remember(this.answers, false);
     return this.fly(
       postSave({ ...request, answers: sent.answers }),

@@ -314,6 +314,112 @@ test('as the tab closes, never writes over what another tab saved', async () => 
   expect(server.now.answers).toEqual({ about: 'Theirs' });
 });
 
+test('as the tab closes, the second save in a row doesn’t get ahead of a submit either', async () => {
+  const store = await load();
+  const arrivals = [500, 100, 100];
+  tab.fateOf = () => ({ arrivesIn: arrivals.shift() ?? null, answeredIn: 5 });
+  store.set('name', 'Submitted');
+  void store.submit();
+  await pass(10);
+  store.set('name', 'Changed');
+  tab.hide();
+  store.set('name', 'Changed again');
+  tab.close();
+  await pass(1_000);
+  expect(tab.requests.slice(-3).map(({ path }) => path)).toEqual([
+    'submit',
+    'save',
+    'save',
+  ]);
+  expect(server.now.submitted).toEqual({ name: 'Submitted' });
+  expect(server.failure).toBeNull();
+});
+
+test('submits what officers already have, which writes nothing', async () => {
+  const store = await load();
+  store.set('name', 'Riley');
+  void store.submit();
+  await pass(500);
+  expect(server.version).toBe(1);
+
+  const again = store.submit();
+  await pass(500);
+  expect(await again).toBe('submitted');
+  expect(server.version).toBe(1);
+  expect(label()).toBe('Saved');
+  expect(tab.backup).toBeNull();
+
+  // An edit that follows such a submit has nothing to wait for.
+  void store.submit();
+  await pass(10);
+  store.set('name', 'Riley Park');
+  tab.close();
+  await pass(1_000);
+  expect(server.now).toMatchObject({
+    submitted: { name: 'Riley' },
+    answers: { name: 'Riley Park' },
+  });
+});
+
+test('warns before the tab closes while a submit waits for its turn', async () => {
+  const store = tab.open();
+  void store.submit();
+  // Everything is saved, and only the check that came first is in flight.
+  expect(state().isUnsaved).toBe(false);
+  expect(tab.warns).toBe(true);
+  await pass(1_000);
+  expect(server.now.submitted).toEqual({});
+  expect(tab.warns).toBe(false);
+});
+
+// ─── A copy in the tab ───────────────────────────────────────────────────────
+
+/** A page that went away before it could save. */
+async function leaveBackup() {
+  const store = await load();
+  tab.fateOf = () => OFFLINE;
+  store.set('name', 'Only in this tab');
+  tab.leave();
+  await pass(200);
+  tab.fateOf = () => PROMPT;
+  expect(tab.backup).toEqual({ name: 'Only in this tab' });
+}
+
+test('finds what an earlier page left, also when React renders twice', async () => {
+  await leaveBackup();
+  const store = tab.open({ rendersTwice: true });
+  expect(store.getState().answers).toEqual({ name: 'Only in this tab' });
+  expect(label()).not.toBe('Saved');
+  await pass(3_000);
+  expect(server.now.answers).toEqual({ name: 'Only in this tab' });
+  expect(label()).toBe('Saved');
+  expect(tab.backup).toBeNull();
+});
+
+test('leaves the copy alone until the page is really there', async () => {
+  await leaveBackup();
+  // Rendered, twice even, and then given up on.
+  tab.render(server.source());
+  tab.render(server.source());
+  expect(tab.backup).toEqual({ name: 'Only in this tab' });
+  // The same with other questions, which takes a new store.
+  server.sections = formOf(NAME);
+  await pass(10);
+  tab.render(server.source());
+  expect(tab.backup).toEqual({ name: 'Only in this tab' });
+  // Signing out from there saves it too.
+  expect(await signOut()).toBe(false);
+  server.sections = FORM;
+  expect(await signOut()).toBe(true);
+  expect(server.now.answers).toEqual({ name: 'Only in this tab' });
+});
+
+async function signOut(): Promise<boolean> {
+  const out = tab.signOut();
+  await pass(1_000);
+  return out;
+}
+
 // ─── Two places at once ──────────────────────────────────────────────────────
 
 test('an old save without an answer doesn’t undo what another tab did since', async () => {

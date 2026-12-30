@@ -2,7 +2,9 @@
  * Two pages of one application, used by someone who does everything in the
  * worst order, on a connection that loses requests and answers. Whatever
  * happens, what `check` says must hold after every step. A failure names its
- * seed. To see that run step by step, or to try more of them:
+ * seed. They also go to other pages and Back, sign out and close tabs, and what
+ * they typed may be lost only after a warning. To see one run step by step, or
+ * to try more of them:
  *
  *   SEED=12 bun run test draft-store.random
  *   RUNS=20000 bun run test draft-store.random
@@ -80,6 +82,9 @@ class Run {
   private wordCount = 0;
   /** What was on the page each time someone pressed Submit. */
   private seen: Answers[] = [];
+  /** Pages that haven't said yet what became of a submit. */
+  private unanswered = new Set<string>();
+  private signingOut = new Set<FakeTab>();
   private isBad = false;
   readonly log: string[] = [];
 
@@ -131,16 +136,45 @@ class Run {
     }
   }
 
-  private open(tab: FakeTab): void {
+  /** Goes to the form by its address, or by a link inside the page. */
+  private open(tab: FakeTab, by: 'loading' | 'link' = 'loading'): void {
     if (!this.server.isSignedIn) return;
     // The page sends them to their status. What was in the tab stays there.
     if (!this.server.isOpen) return;
-    for (const key of Object.keys(tab.backup ?? {})) {
-      if (!keysOf(this.server.sections).includes(key)) {
-        this.forget(key, wordsIn(tab.backup, key));
+    // A page with other questions can't show these.
+    for (const answers of [tab.backup, tab.store?.getState().answers]) {
+      for (const key of Object.keys(answers ?? {})) {
+        if (!keysOf(this.server.sections).includes(key)) {
+          this.forget(key, wordsIn(answers, key));
+        }
       }
     }
-    tab.open();
+    const options = { rendersTwice: this.random.chance(0.5) };
+    if (by === 'loading') tab.open(options);
+    else tab.visit(this.server.source(), options);
+  }
+
+  private async signOut(tab: FakeTab): Promise<void> {
+    const { page } = tab;
+    this.signingOut.add(tab);
+    let isOut = await tab.signOut();
+    if (isOut) {
+      // They weren't asked, so the check finds anything that is lost.
+      this.log.push(`  ${page || 'no page'}: signed out`);
+    } else if (this.random.chance(0.5)) {
+      isOut = await tab.signOut(true);
+      this.forgetLost();
+      this.log.push(`  ${page || 'no page'}: signed out anyway`);
+    }
+    if (isOut) this.unanswered.delete(page);
+    this.signingOut.delete(tab);
+  }
+
+  /** After a warning. */
+  private forgetLost(): void {
+    for (const [word, key] of this.words) {
+      if (!this.isKept(word, key)) this.words.delete(word);
+    }
   }
 
   private edit(tab: FakeTab): string {
@@ -172,7 +206,9 @@ class Run {
     const seen = asSubmitted(sections, answers);
     this.seen.push(seen);
     const { page } = tab;
+    this.unanswered.add(page);
     void store.submit().then((outcome) => {
+      if (tab.page === page) this.unanswered.delete(page);
       this.log.push(`  ${page}: ${outcome}`);
       this.checkOutcome(tab, page, outcome, seen);
     });
@@ -230,12 +266,16 @@ class Run {
   }
 
   private closeTab(tab: FakeTab): string {
+    const { page, warns } = tab;
+    const { block } = tab.store!.getState();
     tab.close();
-    // They were warned that it wasn't all saved.
-    for (const [word, key] of this.words) {
-      if (!this.isKept(word, key)) this.words.delete(word);
+    // Without a warning everything has arrived. Once nothing can be saved any
+    // more the page says so all the time, and asking wouldn't help.
+    if (warns || block === 'closed' || block === 'missing') this.forgetLost();
+    else if (this.unanswered.has(page)) {
+      throw new Error(`${page} closed in the middle of a submit, unasked`);
     }
-    return 'closes the tab';
+    return `closes the tab${warns ? ' anyway' : ''}`;
   }
 
   /** Something the person, the club or the connection does. */
@@ -254,14 +294,31 @@ class Run {
       return server.isSignedIn ? 'signs in' : 'the session ends';
     }
     const tab = random.pick(tabs);
+    const { page } = tab;
+    if (this.signingOut.has(tab)) return `${page} waits to be signed out`;
+    if (server.isSignedIn && random.chance(0.02)) {
+      void this.signOut(tab);
+      return `${page || 'no page'} signs out`;
+    }
     if (!tab.store) {
       this.open(tab);
       return `opens ${tab.page}`;
     }
-    const { page } = tab;
+    if (!tab.isShown && random.chance(0.7)) {
+      if (random.chance(0.5)) {
+        tab.visit(random.pick(tab.sources), {
+          rendersTwice: random.chance(0.5),
+        });
+        return `${page} goes back to the form`;
+      }
+      this.open(tab, 'link');
+      return `${page} opens the form by a link`;
+    }
     const { clashes, formChanged } = tab.store.getState();
     // The question is in front of everything else.
-    if (clashes && random.chance(0.4)) return `${page} ${this.resolve(tab)}`;
+    if (clashes && tab.isShown && random.chance(0.4)) {
+      return `${page} ${this.resolve(tab)}`;
+    }
     if (formChanged && random.chance(0.2)) {
       tab.leave();
       this.open(tab);
@@ -270,6 +327,7 @@ class Run {
     const choice = random.upTo(100);
     if (choice < 5) {
       tab.leave();
+      if (random.chance(0.3)) return `${page} loads another page`;
       this.open(tab);
       return `${page} is loaded again`;
     }
@@ -286,7 +344,11 @@ class Run {
       tab.dispatch('pageshow', { persisted: true });
       return `${page} comes back from the past`;
     }
-    if (clashes) return `${page} waits`;
+    if (clashes || !tab.isShown) return `${page} waits`;
+    if (choice < 23) {
+      tab.goElsewhere();
+      return `${page} goes to the status`;
+    }
     if (choice < 32) return `${page} ${this.submit(tab)}`;
     if (choice < 35) return `${page} ${this.discard(tab)}`;
     if (choice < 42) {
@@ -304,8 +366,9 @@ class Run {
   }
 
   private check(): void {
-    if (this.failed) throw this.failed;
     const { server } = this;
+    const failure = this.failed ?? server.failure;
+    if (failure) throw failure;
     // (a) Nothing that was typed is gone everywhere.
     for (const [word, key] of this.words) {
       expect(this.isKept(word, key), `${word} in ${key} is lost`).toBe(true);
@@ -409,9 +472,12 @@ class Run {
       if (!state || state.block || state.formChanged || state.clashes) continue;
       expect(saveLabel(state).text, `${page} by itself`).toBe('Saved');
     }
+    // Someone may have signed out in the meantime.
+    server.isSignedIn = true;
     for (let round = 0; round < 4; round += 1) {
       for (const tab of tabs) {
         if (!tab.store) this.open(tab);
+        else if (!tab.isShown) this.open(tab, 'link');
         else tab.dispatch('focus');
       }
       await this.pass(60_000);

@@ -76,11 +76,12 @@ export function readBackups(account: string): Backup[] {
 
 /**
  * The request that saves these answers without waiting for what was sent
- * before. `isSending` is for a submit still on its way, which goes first.
+ * before. While a submit is on its way they must not get ahead of it, even when
+ * other saves came in between.
  */
 export function saveRequest(
   { account, application, formId, answers, base, pending }: Backup,
-  isSending = false,
+  isSubmitting = false,
 ): WriteRequest {
   const last = pending.at(-1);
   return {
@@ -90,10 +91,7 @@ export function saveRequest(
     version: base.version,
     answers,
     ...(last && {
-      after: {
-        answers: last.answers,
-        isRequired: last.isSubmit && isSending,
-      },
+      after: { answers: last.answers, isRequired: isSubmitting },
     }),
   };
 }
