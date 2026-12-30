@@ -43,15 +43,14 @@ function contentFor(
     case 'signedOut':
       return (
         <SignInAgain store={store}>
-          You’ve been signed out. Your answers are still here. Sign in again
-          and we’ll save them.
+          You have been signed out. Sign in again to save your answers.
         </SignInAgain>
       );
     case 'account':
       return (
         <SignInAgain store={store}>
-          This browser is now signed in to a different account, so we stopped
-          saving here. Sign in with the account you started with to carry on.
+          This browser is signed in to a different account, so your answers are
+          no longer being saved. Sign in with your original account to continue.
         </SignInAgain>
       );
     case 'closed':
@@ -60,12 +59,12 @@ function contentFor(
           <p className="font-semibold">Applications have closed.</p>
           <p className="mt-1">
             {state.submission
-              ? `The officers have the version you submitted ${pacificMoment(state.submission.submittedAt)}. Changes after that weren’t submitted.`
-              : 'This application wasn’t submitted in time. Your answers are still on this page if you want to copy them.'}
+              ? `The version you submitted on ${pacificMoment(state.submission.submittedAt)} is final. Any later changes were not submitted.`
+              : 'This application was not submitted in time. Copy any answers you want to keep.'}
           </p>
           <p className="mt-2 flex flex-wrap gap-x-6">
             <Link href="/status" className="ap-text-button">
-              See your status
+              View application status
             </Link>
             <a href={`mailto:${contactEmail}`} className="ap-text-button">
               Email us
@@ -75,16 +74,14 @@ function contentFor(
       );
     case 'missing':
       return (
-        <>
-          <p>
-            We can’t find this application any more, so we can’t save to it.
-            Copy anything you want to keep, then email us at{' '}
-            <a href={`mailto:${contactEmail}`} className="ap-link">
-              {contactEmail}
-            </a>
-            .
-          </p>
-        </>
+        <p>
+          This application could not be found, so your answers are no longer
+          being saved. Copy any answers you want to keep, then email us at{' '}
+          <a href={`mailto:${contactEmail}`} className="ap-link">
+            {contactEmail}
+          </a>
+          .
+        </p>
       );
     case null:
       return state.formChanged ? <FormChanged store={store} /> : null;
@@ -116,7 +113,7 @@ function SignInAgain({
         {children}
         {phase === 'failed' ? (
           <span className="ap-error-text mt-1 block font-semibold">
-            We couldn’t reach Google. Try again.
+            Google could not be reached. Try again.
           </span>
         ) : null}
       </p>
@@ -136,9 +133,8 @@ function FormChanged({ store }: { store: DraftStore }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
       <p className="max-w-[52ch] flex-1 basis-64">
-        The club changed this form after you opened it, so we’ve stopped saving
-        here. Reload to see the current questions. Your answers will still be
-        here.
+        The form was updated after you opened it, and your answers are no longer
+        being saved. Reload the page to continue.
       </p>
       <button
         type="button"

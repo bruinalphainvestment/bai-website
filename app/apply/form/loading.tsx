@@ -7,10 +7,10 @@ export default function FormLoading() {
       </p>
       <div aria-hidden="true" className="ap-rail">
         {[0, 1, 2, 3].map((row) => (
-          <div key={row} className="ap-skeleton mb-8 ml-9 h-5 w-40" />
+          <div key={row} className="ap-skeleton mb-6 ml-7 h-5 w-40" />
         ))}
       </div>
-      <div aria-hidden="true" className="pt-16">
+      <div aria-hidden="true" className="pt-8 lg:pt-12">
         <div className="ap-skeleton h-11 w-3/5" />
         {[0, 1, 2].map((row) => (
           <div key={row} className="mt-12">

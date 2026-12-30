@@ -124,25 +124,22 @@ export function ApplicationForm({
           <SaveStatus state={state} onRetry={() => void store.retry()} />
           {cycle.closesAt ? (
             <p className="ap-muted mt-3">
-              Closes {pacificDay(cycle.closesAt)} at{' '}
+              Deadline: {pacificDay(cycle.closesAt)} at{' '}
               {pacificTime(cycle.closesAt)}
             </p>
           ) : null}
         </Rail>
 
-        <div className="min-w-0 pt-10 lg:pt-16">
+        <div className="min-w-0 pt-8 lg:pt-12">
           {state.mergedIn ? (
-            <div className="ap-notice mb-10" role="status">
-              <p>
-                We brought in changes you made in another tab or on another
-                device.
-              </p>
+            <div className="ap-notice mb-8" role="status">
+              <p>Changes from another tab or device have been added.</p>
               <button
                 type="button"
                 className="ap-text-button"
                 onClick={store.dismissMerged}
               >
-                OK
+                Dismiss
               </button>
             </div>
           ) : null}
@@ -269,15 +266,13 @@ function SubmittedNotice({
   onReview: () => void;
 }) {
   return (
-    <div className="ap-notice mb-10" role="status">
+    <div className="ap-notice mb-8" role="status">
       {hasChanges ? (
         <>
-          <p className="font-semibold">
-            You have changes you haven’t resubmitted.
-          </p>
+          <p className="font-semibold">You have unsubmitted changes.</p>
           <p>
-            The officers still have the version you submitted{' '}
-            {pacificMoment(submittedAt)}.
+            Officers will see the version you submitted on{' '}
+            {pacificMoment(submittedAt)} until you resubmit.
           </p>
           <button type="button" className="ap-text-button" onClick={onReview}>
             Review and resubmit
@@ -285,8 +280,8 @@ function SubmittedNotice({
         </>
       ) : (
         <p>
-          You submitted this application {pacificMoment(submittedAt)}. If you
-          change something, submit it again.
+          You submitted this application on {pacificMoment(submittedAt)}. Any
+          changes must be resubmitted.
         </p>
       )}
     </div>

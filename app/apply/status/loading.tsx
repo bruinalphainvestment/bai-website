@@ -1,8 +1,8 @@
 export default function StatusLoading() {
   return (
-    <div className="ap-shell pt-16 md:pt-24">
+    <div className="ap-shell pt-10 md:pt-16">
       <p role="status" className="sr-only">
-        Loading your status
+        Loading application status
       </p>
       <div aria-hidden="true">
         <div className="ap-skeleton h-12 w-4/5 max-w-xl" />

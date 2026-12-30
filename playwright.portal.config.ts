@@ -86,7 +86,10 @@ export default defineConfig({
   outputDir: 'test-results/portal',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // After dozens of windows, Playwright's WebKit can stall while it opens or closes
+  // one. A retry gets a new browser, and is reported as flaky.
+  retries:
+    process.env.CI || process.env.PORTAL_E2E_BROWSER === 'webkit' ? 1 : 0,
   workers: 4,
   // The longest ones come close to the usual 30 seconds.
   timeout: 60_000,

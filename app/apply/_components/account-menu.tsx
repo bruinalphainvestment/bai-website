@@ -97,12 +97,11 @@ export function AccountMenu({
           <div role="alert">
             {signOutState === 'failed' ? (
               <p className="ap-error-text px-5 pt-1 pb-2 text-sm">
-                Sign out didn’t work. Check your connection and try again.
+                Sign-out failed. Check your connection and try again.
               </p>
             ) : signOutState === 'unsaved' ? (
               <p className="px-5 pt-1 pb-2 text-sm">
-                Some of your changes aren’t saved. If you sign out now, you’ll
-                lose them.
+                Some changes are not saved. Signing out will discard them.
               </p>
             ) : null}
           </div>

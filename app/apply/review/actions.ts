@@ -3,7 +3,12 @@
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
-import { requireAdmin, requireOfficer } from '@/lib/portal/access';
+import {
+  isPageOf,
+  requireAdmin,
+  requireOfficer,
+  type OfficerViewer,
+} from '@/lib/portal/access';
 import { getApplication } from '@/lib/portal/data/applicants';
 import {
   addOfficer,
@@ -17,7 +22,12 @@ import {
   retryEmail,
   type ReleaseResult,
 } from '@/lib/portal/data/release';
-import { setStage } from '@/lib/portal/data/review';
+import {
+  setStage,
+  setStages,
+  type MoveResult,
+  type SetStageResult,
+} from '@/lib/portal/data/review';
 import { ForbiddenError } from '@/lib/portal/data/shared';
 import type { EmailStatus } from '@/lib/portal/db/schema';
 import { loadCurrentCycle } from '@/lib/portal/form/current';
@@ -26,64 +36,122 @@ import { STAGES } from '@/lib/portal/types';
 
 /**
  * Anyone can call these with anything, so each checks who is asking and what
- * they sent. Someone without the role gets the same 404 a page gives.
+ * they sent. Someone without the role gets the same 404 a page gives. Each is
+ * also told whose page asks, and changes nothing when that is someone else's.
  */
 
+const pageSchema = z.object({
+  /** Whose page asks. Someone else may have signed in since. */
+  account: z.string(),
+});
+
+/** What was sent, or why it can't be used. Then nothing may change. */
+function readInput<Input extends z.output<typeof pageSchema>>(
+  viewer: OfficerViewer,
+  schema: z.ZodType<Input>,
+  input: unknown,
+):
+  | { ok: true; data: Omit<Input, 'account'> }
+  | { ok: false; reason: 'invalid' | 'account' } {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+  const { account, ...data } = parsed.data;
+  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
+  return { ok: true, data };
+}
+
+/** An application, with the stage the officer saw. */
 const stageSchema = z.object({
   applicationId: z.guid(),
   stage: z.enum(STAGES),
 });
+const setStageSchema = pageSchema.extend({
+  ...stageSchema.shape,
+  to: z.enum(STAGES),
+});
 
+/** `refused`, with nothing changed: the input or the account is wrong. */
 export async function setStageAction(
-  input: z.input<typeof stageSchema>,
-): Promise<boolean> {
+  input: z.input<typeof setStageSchema>,
+): Promise<SetStageResult | { ok: false; reason: 'refused' }> {
   const viewer = await requireOfficer();
-  const parsed = stageSchema.safeParse(input);
-  if (!parsed.success) return false;
-  const { applicationId, stage } = parsed.data;
-  const isSaved = await setStage(viewer, applicationId, stage);
+  const read = readInput(viewer, setStageSchema, input);
+  if (!read.ok) return { ok: false, reason: 'refused' };
+  const { applicationId, stage, to } = read.data;
+  const result = await setStage(viewer, { applicationId, stage }, to);
   refresh();
-  return isSaved;
+  return result;
+}
+
+const applicationsSchema = pageSchema.extend({
+  applications: z.array(stageSchema).min(1).max(2000),
+});
+const moveSchema = applicationsSchema.extend({ to: z.enum(STAGES) });
+
+/** Null, with nothing moved, when the input or the account is wrong or no cycle is current. */
+export async function moveApplicantsAction(
+  input: z.input<typeof moveSchema>,
+): Promise<MoveResult | null> {
+  const viewer = await requireOfficer();
+  const read = readInput(viewer, moveSchema, input);
+  if (!read.ok) return null;
+  const cycle = await loadCurrentCycle();
+  if (!cycle) return null;
+  const { applications, to } = read.data;
+  const result = await setStages(viewer, cycle.id, applications, to);
+  refresh();
+  return result;
 }
 
 // Each action that sends emails reads the cycle again (`fresh: true`): an email
 // can't be taken back once it says the old words.
 
-const releaseSchema = z.array(stageSchema).min(1).max(2000);
-
-/** Null when the input is wrong or no cycle is current. */
+/** Null, with nothing released, when the input or the account is wrong. */
 export async function releaseAction(
-  input: z.input<typeof releaseSchema>,
-): Promise<ReleaseResult | null> {
+  input: z.input<typeof applicationsSchema>,
+): Promise<ReleaseResult | 'noCycle' | null> {
   const viewer = await requireAdmin();
-  const parsed = releaseSchema.safeParse(input);
-  if (!parsed.success) return null;
+  const read = readInput(viewer, applicationsSchema, input);
+  if (!read.ok) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
-  if (!cycle) return null;
-  const result = await releaseStages(viewer, cycle, parsed.data);
+  if (!cycle) return 'noCycle';
+  const result = await releaseStages(viewer, cycle, read.data.applications);
   refresh();
   return result;
 }
 
-/** Sends the emails that are known not to have gone out. Null when no cycle is current. */
-export async function resendAction(): Promise<{ requeued: number } | null> {
+/**
+ * Sends the emails that are known not to have gone out. Null, with nothing
+ * sent, when the account is wrong.
+ */
+export async function resendAction(
+  input: z.input<typeof pageSchema>,
+): Promise<{ requeued: number } | 'noCycle' | null> {
   const viewer = await requireAdmin();
+  if (!readInput(viewer, pageSchema, input).ok) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
-  if (!cycle) return null;
+  if (!cycle) return 'noCycle';
   const { requeued } = await resendUndelivered(viewer, cycle);
   refresh();
   return { requeued };
 }
 
-const retrySchema = z.object({ applicationId: z.guid(), emailId: z.guid() });
+const retrySchema = pageSchema.extend({
+  applicationId: z.guid(),
+  emailId: z.guid(),
+});
 
-/** `wait`: the mail service is busy. `nothingToDo`: sent already, or being sent. */
+/**
+ * `wait`: the mail service is busy. `nothingToDo`: sent already, or being sent.
+ * `refused`: the input or the account is wrong.
+ */
 export type RetryResult =
   | 'sent'
   | 'skipped'
   | 'wait'
   | 'notSent'
-  | 'nothingToDo';
+  | 'nothingToDo'
+  | 'refused';
 
 function toRetryResult(status: EmailStatus | null): RetryResult {
   switch (status) {
@@ -103,9 +171,9 @@ export async function retryEmailAction(
   input: z.input<typeof retrySchema>,
 ): Promise<RetryResult> {
   const viewer = await requireAdmin();
-  const parsed = retrySchema.safeParse(input);
-  if (!parsed.success) return 'nothingToDo';
-  const { applicationId, emailId } = parsed.data;
+  const read = readInput(viewer, retrySchema, input);
+  if (!read.ok) return 'refused';
+  const { applicationId, emailId } = read.data;
 
   // An application from an earlier cycle gets that cycle's email.
   const application = await getApplication(viewer, applicationId);
@@ -122,8 +190,11 @@ export async function retryEmailAction(
 
 export type OfficerActionResult =
   | OfficerChange
-  /** `exists`: use the list to change them. `forbidden`: no longer an admin. */
-  | { ok: false; reason: 'exists' | 'forbidden' };
+  /**
+   * `exists`: use the list to change them. `forbidden`: no longer an admin.
+   * `account`: the page was made for someone else.
+   */
+  | { ok: false; reason: 'exists' | 'forbidden' | 'account' };
 
 /** The admin's own role can go between the check above and the change itself. */
 async function orForbidden(
@@ -141,11 +212,13 @@ async function orForbidden(
   }
 }
 
-const roleSchema = z.object({
+const removeSchema = pageSchema.extend({
   email: z
     .string()
     .max(1000)
     .transform((email) => email.trim().toLowerCase()),
+});
+const roleSchema = removeSchema.extend({
   role: z.enum(['admin', 'reviewer']),
 });
 const officerSchema = roleSchema.extend({ name: z.string().max(1000) });
@@ -154,16 +227,15 @@ export async function addOfficerAction(
   input: z.input<typeof officerSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  const parsed = officerSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const officer = parsed.data;
+  const read = readInput(viewer, officerSchema, input);
+  if (!read.ok) return read;
 
   return orForbidden(async () => {
     // Adding someone twice would quietly change their role and name.
     const officers = await listOfficers(viewer);
-    return officers.some(({ email }) => email === officer.email)
+    return officers.some(({ email }) => email === read.data.email)
       ? { ok: false, reason: 'exists' }
-      : addOfficer(viewer, officer);
+      : addOfficer(viewer, read.data);
   });
 }
 
@@ -171,9 +243,9 @@ export async function changeRoleAction(
   input: z.input<typeof roleSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  const parsed = roleSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const { email, role } = parsed.data;
+  const read = readInput(viewer, roleSchema, input);
+  if (!read.ok) return read;
+  const { email, role } = read.data;
 
   return orForbidden(async () => {
     const officers = await listOfficers(viewer);
@@ -186,9 +258,10 @@ export async function changeRoleAction(
 }
 
 export async function removeOfficerAction(
-  email: string,
+  input: z.input<typeof removeSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  if (typeof email !== 'string') return { ok: false, reason: 'invalid' };
-  return orForbidden(() => removeOfficer(viewer, email));
+  const read = readInput(viewer, removeSchema, input);
+  if (!read.ok) return read;
+  return orForbidden(() => removeOfficer(viewer, read.data.email));
 }

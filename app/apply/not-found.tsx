@@ -8,10 +8,10 @@ export default async function PortalNotFound() {
   return (
     <>
       <PortalHeader viewer={viewer} />
-      <main id="main-content" className="ap-shell pt-14 md:pt-24">
-        <h1 className="ap-display ap-title">We can’t find that page</h1>
+      <main id="main-content" className="ap-shell pt-10 md:pt-16">
+        <h1 className="ap-display ap-title">Page not found</h1>
         <p className="ap-lead mt-5 max-w-[46ch]">
-          The link may be wrong, or the page may have moved.
+          The page does not exist, or you do not have access to it.
         </p>
         <Link href="/" className="ap-button mt-8">
           Go to applications

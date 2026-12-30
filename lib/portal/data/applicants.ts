@@ -7,6 +7,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  inArray,
   isNotNull,
   ne,
   sql,
@@ -24,6 +25,7 @@ import {
   type EmailStatus,
 } from '../db/schema';
 import { shownStatus } from '../email';
+import { factsOf, type Fact } from '../form/facts';
 import { recordOf } from '../record';
 import {
   REVIEW_ROUNDS,
@@ -202,6 +204,38 @@ export async function listApplications(
 ): Promise<ApplicationListItem[]> {
   requireRole(viewer, 'officer');
   return selectItems(viewer, eq(portalApplication.cycleId, cycleId));
+}
+
+/**
+ * By application id: the submitted answers to the questions that `sections` mark
+ * for the list. No other answer leaves the database.
+ */
+export async function listFacts(
+  viewer: Viewer,
+  cycleId: string,
+  sections: FormSection[],
+): Promise<Map<string, Fact[]>> {
+  requireRole(viewer, 'officer');
+  const keys = sections
+    .flatMap(({ questions }) => questions)
+    .flatMap(({ key, showInList }) => (showInList ? [key] : []));
+  if (keys.length === 0) return new Map();
+
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: portalApplication.id,
+      answers: sql<Answers | null>`(
+        select jsonb_object_agg(answer.key, answer.value)
+        from jsonb_each(${portalApplication.submittedAnswers}) as answer
+        where ${inArray(sql`answer.key`, keys)}
+      )`,
+    })
+    .from(portalApplication)
+    .where(and(reviewable(viewer), eq(portalApplication.cycleId, cycleId)));
+  return new Map(
+    rows.map(({ id, answers }) => [id, factsOf(sections, answers ?? {})]),
+  );
 }
 
 /** One submitted application with its reviews, or null for any other id. */

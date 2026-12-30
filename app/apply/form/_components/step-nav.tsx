@@ -13,7 +13,6 @@ type StepLink = {
   step: Step;
   title: string;
   note: string | null;
-  isDone: boolean;
 };
 
 export function stepLinks(
@@ -31,8 +30,7 @@ export function stepLinks(
     return {
       step: index,
       title: section.title,
-      note: left > 0 ? `${left} left` : isSkippable ? 'Optional' : 'Complete',
-      isDone: left === 0 && !isSkippable,
+      note: left > 0 ? `${left} remaining` : isSkippable ? 'Optional' : 'Complete',
     };
   });
   return [
@@ -43,7 +41,6 @@ export function stepLinks(
       note: { none: null, current: 'Submitted', outdated: 'Not resubmitted' }[
         submission
       ],
-      isDone: submission === 'current',
     },
   ];
 }
@@ -59,16 +56,17 @@ function StepList({
 }) {
   return (
     <ol>
-      {links.map(({ step, title, note, isDone }) => (
+      {links.map(({ step, title, note }, index) => (
         <li key={step}>
           <button
             type="button"
-            className="ap-rail-item cursor-pointer"
-            data-done={isDone}
+            className="ap-rail-item"
             aria-current={step === current ? 'step' : undefined}
             onClick={() => onGo(step)}
           >
-            <span aria-hidden="true" className="ap-rail-node" />
+            <span aria-hidden="true" className="ap-rail-number">
+              {index + 1}
+            </span>
             <span className="ap-rail-title block">{title}</span>
             {note ? (
               <span className="ap-muted block text-[0.9375rem]">{note}</span>
@@ -95,7 +93,7 @@ export function Rail({
       <nav aria-label="Application sections">
         <StepList {...list} />
       </nav>
-      <div className="mt-6 border-t border-[var(--ap-hairline)] pt-5 text-[0.9375rem]">
+      <div className="mt-5 border-t border-[var(--ap-hairline)] pt-5 text-[0.9375rem]">
         {children}
       </div>
     </div>
@@ -152,7 +150,7 @@ export function StepBar({
         id="ap-step-list"
         aria-label="Application sections"
         hidden={!open}
-        className="ap-steps-list ap-shell absolute inset-x-0 top-full max-h-[70dvh] overflow-y-auto border-b border-[var(--ap-hairline)] bg-cream py-4 shadow-[0_24px_40px_-24px_rgb(10_20_40/0.5)]"
+        className="ap-shell absolute inset-x-0 top-full max-h-[70dvh] overflow-y-auto border-b border-[var(--ap-hairline)] bg-cream py-4 shadow-[0_24px_40px_-24px_rgb(10_20_40/0.5)]"
       >
         <StepList
           links={links}

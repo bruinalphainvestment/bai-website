@@ -130,9 +130,7 @@ function Dropzone({
       onDragOver={(event) => event.preventDefault()}
     >
       <p aria-hidden="true">
-        <span className="font-semibold underline decoration-gold-start decoration-2 underline-offset-[0.3em]">
-          Choose a file
-        </span>
+        <span className="font-semibold">Choose a file</span>
         <span className="hidden [@media(hover:hover)]:inline">
           {' '}
           or drop it here
@@ -184,7 +182,7 @@ function Sending({
       </div>
       <p aria-hidden="true" className="ap-muted mt-2 text-[0.9375rem]">
         {/* All sent, but the server is still checking and storing it. */}
-        {percent === 100 ? 'Finishing' : `${percent}% uploaded`}
+        {percent === 100 ? 'Processing' : `${percent}% uploaded`}
       </p>
     </div>
   );
@@ -212,13 +210,13 @@ function Chosen({
       }}
     >
       <div className="flex gap-3">
-        <span className="mt-0.5 text-[var(--ap-gold-ink)]">
+        <span className="ap-muted mt-0.5">
           <FileIcon />
         </span>
         <p className="min-w-0">
           <span className="block font-semibold break-all">{file.filename}</span>
           <span className="ap-muted block text-[0.9375rem]">
-            {fileSize(file.size)}, uploaded
+            {fileSize(file.size)}
           </span>
         </p>
       </div>

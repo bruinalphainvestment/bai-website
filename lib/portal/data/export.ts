@@ -5,23 +5,19 @@ import { and, eq } from 'drizzle-orm';
 import { getDb } from '../db';
 import { portalApplication } from '../db/schema';
 import { portalUrl } from '../env';
+import { stageLabels } from '../form/defaults';
+import { loadCycle } from '../form/load';
 import { toPacific } from '../format';
+import { ROUND_LABELS } from '../stages';
 import {
   REVIEW_ROUNDS,
   type AnswerValue,
   type Question,
-  type ReviewRound,
   type Viewer,
 } from '../types';
 import { listApplications, reviewable } from './applicants';
 import { toCsv } from './csv';
 import { recordEvent } from './shared';
-
-const ROUND_LABELS: Record<ReviewRound, string> = {
-  application: 'Application average',
-  coffeeChat: 'Coffee chat average',
-  finalRound: 'Final round average',
-};
 
 function answerText(
   question: Question | undefined,
@@ -47,6 +43,7 @@ export async function exportApplications(
 ): Promise<string> {
   // Checks the role before anything is read.
   const items = await listApplications(viewer, cycleId);
+  const stages = stageLabels(await loadCycle(cycleId));
   const db = await getDb();
   const rows = await db
     .select({
@@ -91,9 +88,9 @@ export async function exportApplications(
       'Name',
       'Email',
       'Submitted (Pacific)',
-      'Stage',
-      'Released stage',
-      ...REVIEW_ROUNDS.map((round) => ROUND_LABELS[round]),
+      'Stage (internal)',
+      'Stage (released to applicant)',
+      ...REVIEW_ROUNDS.map((round) => `${ROUND_LABELS[round]} average`),
       ...labels.values(),
     ],
     ...items.map((item) => {
@@ -102,8 +99,8 @@ export async function exportApplications(
         item.name,
         item.email,
         toPacific(new Date(item.submittedAt)),
-        item.stage,
-        item.releasedStage,
+        stages[item.stage],
+        item.releasedStage && stages[item.releasedStage],
         ...REVIEW_ROUNDS.map((round) => {
           const { average, myScore } = item.rounds[round];
           if (average === null) return null;

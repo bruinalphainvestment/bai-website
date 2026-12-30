@@ -4,30 +4,44 @@ import type { OfficerViewer } from '@/lib/portal/access';
 import {
   getApplication,
   listApplications,
+  listFacts,
   type ApplicationDetail,
 } from '@/lib/portal/data/applicants';
 import type { MyReview } from '@/lib/portal/data/review';
+import { factsText } from '@/lib/portal/form/facts';
 import { recordOf } from '@/lib/portal/record';
-import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
+import {
+  REVIEW_ROUNDS,
+  type FormSection,
+  type ReviewRound,
+} from '@/lib/portal/types';
 
 import { describeHistory, type HistoryEntry } from './history';
-import type { ListItem, RoundView } from './list';
+import type { ListItem } from './list';
+import { shownRound, type RoundView } from './rounds';
 
 /**
  * What an officer's browser is sent. Officers score before they see what others
  * gave, so a hidden score, average or note is dropped here, on the server.
  */
 
-/** Every submitted application of a cycle. Only an admin may ask for all averages. */
+/**
+ * Every submitted application of a cycle. Only an admin may ask for all averages.
+ * With the cycle's `sections`, each has the answers those mark for the list.
+ */
 export async function loadList(
   viewer: OfficerViewer,
   cycleId: string,
-  options: { showAverages: boolean },
+  options: { showAverages: boolean; sections?: FormSection[] },
 ): Promise<ListItem[]> {
   const showAll = options.showAverages && viewer.officer === 'admin';
-  const items = await listApplications(viewer, cycleId);
+  const [items, facts] = await Promise.all([
+    listApplications(viewer, cycleId),
+    listFacts(viewer, cycleId, options.sections ?? []),
+  ]);
   return items.map((item) => ({
     ...item,
+    facts: factsText(facts.get(item.id) ?? []),
     rounds: recordOf(REVIEW_ROUNDS, (round): RoundView => {
       const { scores, average, myScore } = item.rounds[round];
       const isHidden = scores > 0 && myScore === null && !showAll;
@@ -61,6 +75,8 @@ export type Detail = Omit<
 > & {
   reviews: Record<ReviewRound, RoundReviews>;
   history: HistoryEntry[];
+  /** The round the list shows, for the page to open on. */
+  shownRound: ReviewRound;
 };
 
 /** One submitted application, or null. `reveal` works for an admin only. */
@@ -73,10 +89,10 @@ export async function loadDetail(
   if (!application) return null;
   // Averages and the scores inside events must not travel with the rest.
   const { rounds, reviews, events, ...rest } = application;
-  void rounds;
 
   return {
     ...rest,
+    shownRound: shownRound({ stage: rest.stage, rounds }),
     history: describeHistory(events, reviews),
     reviews: recordOf(REVIEW_ROUNDS, (round): RoundReviews => {
       const inRound = reviews.filter((review) => review.round === round);

@@ -8,13 +8,13 @@ const megabytes = (bytes: number) =>
 function describe({ kind, used, limit }: Notice): string {
   switch (kind) {
     case 'uploads':
-      return `Applicants have uploaded ${count(used)} files in the last 31 days. At ${count(limit)}, nobody can upload a resume.`;
+      return `${count(used)} of ${count(limit)} file uploads used in the last 31 days. At the limit, applicants cannot upload resumes.`;
     case 'storedBytes':
-      return `Uploaded files take up ${megabytes(used)}. At ${megabytes(limit)}, nobody can upload a resume.`;
+      return `${megabytes(used)} of ${megabytes(limit)} of file storage used. At the limit, applicants cannot upload resumes.`;
     case 'downloads':
-      return `Files have been opened ${count(used)} times in the last 31 days, so applicants can’t open theirs for now. At ${count(limit)}, officers can’t open any for 30 days.`;
+      return `${count(used)} of ${count(limit)} file downloads used in the last 31 days. Applicants can no longer open their files. At the limit, officers cannot open files for 30 days.`;
     case 'downloadedBytes':
-      return `Opening files has used ${megabytes(used)} in the last 31 days, so applicants can’t open theirs for now. At ${megabytes(limit)}, officers can’t open any for 30 days.`;
+      return `${megabytes(used)} of ${megabytes(limit)} of file downloads used in the last 31 days. Applicants can no longer open their files. At the limit, officers cannot open files for 30 days.`;
   }
 }
 
@@ -23,13 +23,13 @@ export function StorageNotice({ notice }: { notice: Notice }) {
   const isReading =
     notice.kind === 'downloads' || notice.kind === 'downloadedBytes';
   return (
-    <div className="rv-notice mb-5">
-      <p>
-        <strong>File storage is running low.</strong> {describe(notice)}{' '}
-        {isReading ? 'Open only the resumes you need, and tell' : 'Tell'}{' '}
-        whoever runs the site. The steps are in the handoff guide, under
-        “Uploads Are Refused”.
-      </p>
-    </div>
+    <p
+      className="rv-notice rv-small mb-4"
+      data-tone={isReading ? 'bad' : undefined}
+    >
+      {describe(notice)}{' '}
+      {isReading ? 'Open only the resumes you need, and see' : 'See'} “Uploads
+      Are Refused” in the handoff guide.
+    </p>
   );
 }

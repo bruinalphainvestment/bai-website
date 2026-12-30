@@ -1,23 +1,22 @@
-import { count, formatDayAndTime } from '@/lib/portal/format';
-import type { Stage } from '@/lib/portal/types';
+import { formatDayAndTime } from '@/lib/portal/format';
+import { ROUND_LABELS, type StageLabels } from '@/lib/portal/stages';
 
 import type { HistoryEntry } from '../../_lib/history';
-import { ROUND_LABELS } from '../../_lib/list';
 
-function describe(entry: HistoryEntry, labels: Record<Stage, string>): string {
+function describe(entry: HistoryEntry, labels: StageLabels): string {
   switch (entry.type) {
     case 'submit':
-      return 'The applicant submitted';
+      return 'Application submitted';
     case 'resubmit':
-      return 'The applicant submitted again';
+      return 'Application resubmitted';
     case 'review':
-      return `${entry.actor} reviewed the ${ROUND_LABELS[entry.round].toLowerCase()} round`;
+      return `${ROUND_LABELS[entry.round]} review saved by ${entry.actor}`;
     case 'stage':
-      return `${entry.actor} moved them ${entry.from ? `from ${labels[entry.from]} ` : ''}to ${labels[entry.to]}`;
+      return `Stage changed ${entry.from ? `from ${labels[entry.from]} ` : ''}to ${labels[entry.to]} by ${entry.actor}`;
     case 'release':
-      return `${entry.actor} released ${labels[entry.to]}`;
+      return `${labels[entry.to]} released by ${entry.actor}`;
     case 'emailRetry':
-      return `${entry.actor} sent an email again`;
+      return `Email resend requested by ${entry.actor}`;
   }
 }
 
@@ -26,33 +25,26 @@ export function History({
   labels,
 }: {
   entries: HistoryEntry[];
-  labels: Record<Stage, string>;
+  labels: StageLabels;
 }) {
   return (
-    <section aria-labelledby="history-heading" className="rv-section">
-      <details>
-        <summary className="flex min-h-[var(--rv-control)] cursor-pointer items-center justify-between gap-4">
-          <h2 id="history-heading" className="ap-display rv-heading">
-            History
-          </h2>
-          <span className="rv-small ap-muted">
-            {count(entries.length, 'entry', 'entries')}
-          </span>
-        </summary>
-        <ul className="mt-2 space-y-2">
-          {entries.map((entry) => (
-            <li key={entry.id}>
-              <span className="wrap-anywhere">{describe(entry, labels)}</span>
-              <time
-                dateTime={entry.at}
-                className="rv-small ap-muted block tabular-nums"
-              >
-                {formatDayAndTime(entry.at)}
-              </time>
-            </li>
-          ))}
-        </ul>
-      </details>
+    <section aria-labelledby="history-heading" className="mt-4">
+      <h3 id="history-heading" className="rv-small ap-muted">
+        History
+      </h3>
+      <ul className="mt-1 space-y-2">
+        {entries.map((entry) => (
+          <li key={entry.id}>
+            <span className="wrap-anywhere">{describe(entry, labels)}</span>
+            <time
+              dateTime={entry.at}
+              className="rv-small ap-muted block tabular-nums"
+            >
+              {formatDayAndTime(entry.at)}
+            </time>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

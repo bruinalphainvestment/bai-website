@@ -12,8 +12,8 @@ import type { Clash } from '../_lib/draft-store';
 type Side = 'mine' | 'theirs';
 
 const SIDES: { side: Side; label: string }[] = [
-  { side: 'mine', label: 'On this page' },
-  { side: 'theirs', label: 'Saved from the other tab or device' },
+  { side: 'mine', label: 'This page' },
+  { side: 'theirs', label: 'Other tab or device' },
 ];
 
 /**
@@ -60,10 +60,11 @@ export function ClashDialog({
         }}
       >
         <h2 id="clash-heading" className="ap-display ap-subtitle">
-          You changed {count(clashes.length, 'answer')} in two places
+          {count(clashes.length, 'answer')}{' '}
+          {clashes.length === 1 ? 'was' : 'were'} changed in two places
         </h2>
         <p className="ap-muted mt-3">
-          Your application is also open somewhere else, and it was saved there.
+          Your application was also edited in another tab or on another device.
           Choose which {clashes.length === 1 ? 'answer' : 'answers'} to keep.
         </p>
 
@@ -104,7 +105,7 @@ export function ClashDialog({
         </div>
 
         <button type="submit" className="ap-button mt-8 max-[26rem]:w-full">
-          Keep {clashes.length === 1 ? 'this answer' : 'these answers'}
+          Keep selected {clashes.length === 1 ? 'answer' : 'answers'}
         </button>
       </form>
     </dialog>

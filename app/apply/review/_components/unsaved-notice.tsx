@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 
+import { ROUND_LABELS } from '@/lib/portal/stages';
+
 import { onSignOut } from '../../_lib/sign-out';
-import { ROUND_LABELS } from '../_lib/list';
 import {
   forgetDrafts,
   restoreDrafts,
@@ -60,8 +61,8 @@ export function UnsavedNotice({
       {toCheck[0] ? (
         <div role="alert" className="rv-notice rv-small mb-4">
           {toCheck.length === 1
-            ? `You changed your ${describe(toCheck[0])} in two places. Check what it says now. `
-            : `You changed ${toCheck.length} of your reviews in two places. Check what they say now. `}
+            ? `Your ${describe(toCheck[0])} was changed in two places. Choose which version to keep. `
+            : `${toCheck.length} of your reviews were changed in two places. Choose which versions to keep. `}
           <Openers targets={toCheck} applicationId={applicationId} />
         </div>
       ) : null}
@@ -78,7 +79,7 @@ function Openers({
   applicationId?: string;
 }) {
   return targets.map(({ applicationId: id, round }, index) => {
-    const label = targets.length === 1 ? 'Open it' : `Open number ${index + 1}`;
+    const label = `Open review${targets.length === 1 ? '' : ` ${index + 1}`}`;
     return (
       <span key={`${id}/${round}`}>
         {index > 0 ? ', ' : null}

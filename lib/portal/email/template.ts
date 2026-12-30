@@ -40,7 +40,7 @@ export function renderEmail(
 
   return {
     subject: fill(copy.subject, values).replace(/\s+/g, ' ').trim(),
-    text: `${body}\n\nYour application: ${statusUrl}\n`,
-    html: `<!doctype html><html lang="en"><body style="margin:0;background:#ffffff"><div style="max-width:560px;margin:0 auto;padding:32px 24px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#031E42">${paragraphs}<p style="margin:24px 0 0"><a href="${url}" style="display:inline-block;padding:12px 20px;background:#031E42;color:#ffffff;text-decoration:none;border-radius:4px">View your application</a></p></div></body></html>`,
+    text: `${body}\n\nApplication status: ${statusUrl}\n`,
+    html: `<!doctype html><html lang="en"><body style="margin:0;background:#ffffff"><div style="max-width:560px;margin:0 auto;padding:32px 24px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#031E42">${paragraphs}<p style="margin:24px 0 0"><a href="${url}" style="display:inline-block;padding:12px 20px;background:#031E42;color:#ffffff;text-decoration:none;border-radius:2px">View application status</a></p></div></body></html>`,
   };
 }

@@ -12,6 +12,7 @@ import type {
 } from '@/lib/portal/data/applications';
 import { sameAnswers } from '@/lib/portal/form/answers';
 import { cycleState } from '@/lib/portal/form/cycle-state';
+import { withoutMarks } from '@/lib/portal/form/facts';
 import { validateAnswers } from '@/lib/portal/form/validate';
 import type { Cycle, FormSection } from '@/lib/portal/types';
 
@@ -26,10 +27,13 @@ export type WriteBody = {
   after?: { answers: Record<string, unknown>; isRequired: boolean };
 };
 
-/** Changes when the questions do, so an open page can tell that it is out of date. */
+/**
+ * Changes when the questions do, so an open page can tell that it is out of date.
+ * What officers see beside a name is not part of the question.
+ */
 export function formIdOf(sections: FormSection[]): string {
   return createHash('sha256')
-    .update(JSON.stringify(sections))
+    .update(JSON.stringify(withoutMarks(sections)))
     .digest('base64url')
     .slice(0, 16);
 }

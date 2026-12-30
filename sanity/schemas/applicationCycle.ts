@@ -8,26 +8,20 @@ import {
 import { parseWebUrl } from '../../lib/portal/form/web-url';
 import { STAGES, type Stage } from '../../lib/portal/types';
 
-const STAGE_FIELDS: Record<Stage, { title: string; description: string }> = {
+const STAGE_FIELDS: Record<Stage, { title: string; description?: string }> = {
   applied: {
     title: 'Applied',
-    description: 'Shown from the moment someone submits.',
+    description: 'Shown after an application is submitted.',
   },
-  coffeeChat: {
-    title: 'Coffee Chat',
-    description: 'Invited to a coffee chat.',
-  },
-  finalRound: {
-    title: 'Interview (final round)',
-    description: 'Invited to interview.',
-  },
+  coffeeChat: { title: 'Coffee Chat' },
+  finalRound: { title: 'Interview (final round)' },
   accepted: {
     title: 'Accepted',
     description:
-      'Offered a place. Anyone can find this text, so do not put a private group or Slack link here.',
+      'Offered membership. This text is public. Do not include private group or Slack links.',
   },
-  waitlisted: { title: 'Waitlisted', description: 'On the waitlist.' },
-  rejected: { title: 'Not Selected', description: 'Not offered a place.' },
+  waitlisted: { title: 'Waitlisted' },
+  rejected: { title: 'Not Selected' },
 };
 
 const PACIFIC_TIME = {
@@ -37,7 +31,7 @@ const PACIFIC_TIME = {
 };
 
 const PLACEHOLDER_HELP =
-  "You can use {{name}} for the applicant's name and {{cycle}} for the title of this cycle.";
+  '{{name}} inserts the applicant’s name. {{cycle}} inserts the title of this cycle.';
 
 function stageField(name: Stage) {
   const { label, heading, body } = DEFAULT_STAGES[name];
@@ -52,7 +46,7 @@ function stageField(name: Stage) {
         name: 'label',
         title: 'Stage Name',
         type: 'string',
-        description: 'A word or two, for the progress tracker.',
+        description: 'One or two words.',
         validation: (rule) => rule.required(),
       }),
       defineField({
@@ -72,7 +66,7 @@ function stageField(name: Stage) {
         name: 'ctaLabel',
         title: 'Button Text',
         type: 'string',
-        description: 'Optional, such as "Pick a time". Needs a button link.',
+        description: 'Optional, such as “Schedule a time”. Requires a button link.',
         validation: (rule) =>
           rule.custom<string>((value, { parent }) =>
             value && !(parent as { ctaUrl?: string } | undefined)?.ctaUrl
@@ -125,7 +119,7 @@ function emailField(
         title: 'Message',
         type: 'text',
         rows: 8,
-        description: `Plain text. ${PLACEHOLDER_HELP}`,
+        description: `Plain text. ${PLACEHOLDER_HELP} A link to the status page is added below the message.`,
         validation: (rule) => rule.required(),
       }),
     ],
@@ -149,7 +143,7 @@ export const applicationCycle = defineType({
       type: 'string',
       group: 'setup',
       description:
-        'The season, such as "Winter 2027". Applicants see it. Everything in this document is public, so never put applicant names or private links in it. For a new season, duplicate the last cycle, change the title and dates, then choose it in Portal Page.',
+        'The season, such as “Winter 2027”. Shown to applicants. For a new season, duplicate the last cycle, change the title and dates, then select it in Portal Page. Everything in this document is public: do not include applicant names or private links.',
       validation: (rule) => rule.required(),
     }),
     defineField({
@@ -159,7 +153,7 @@ export const applicationCycle = defineType({
       group: 'setup',
       options: PACIFIC_TIME,
       description:
-        'Pacific time. Applications stay closed while this is empty.',
+        'Pacific time. Applications remain closed while this is empty.',
     }),
     defineField({
       name: 'closesAt',
@@ -168,7 +162,7 @@ export const applicationCycle = defineType({
       group: 'setup',
       options: PACIFIC_TIME,
       description:
-        'Pacific time. Nobody can submit or edit from this moment on. Leave empty for no deadline.',
+        'Pacific time. Applications cannot be submitted or edited after this time. Leave empty for no deadline.',
       validation: (rule) =>
         rule.custom<string>((value, { document }) => {
           const opensAt = document?.opensAt as string | undefined;
@@ -192,7 +186,7 @@ export const applicationCycle = defineType({
       type: 'array',
       group: 'questions',
       description:
-        'The application, in order. Drag to reorder. Try not to change questions once applications are open: applicants who already submitted will not see the change unless they come back.',
+        'The application, in order. Drag to reorder. Avoid changing questions while applications are open: applicants who have submitted will not see the change unless they return.',
       validation: (rule) => rule.required().min(1),
       of: [
         defineArrayMember({
@@ -240,7 +234,7 @@ export const applicationCycle = defineType({
       type: 'object',
       group: 'messages',
       options: { collapsible: true, collapsed: false },
-      description: 'Shown right after someone submits.',
+      description: 'Shown when an application is submitted.',
       initialValue: { ...DEFAULT_CONFIRMATION },
       fields: [
         defineField({
@@ -264,7 +258,7 @@ export const applicationCycle = defineType({
       type: 'object',
       group: 'messages',
       description:
-        'What applicants read on their status page at each stage. An applicant sees a stage only after an admin releases it, but the text here is public.',
+        'Shown on the applicant’s status page at each stage. An applicant sees a stage only after an admin releases it, but the text here is public.',
       fields: STAGES.map(stageField),
     }),
     defineField({
@@ -276,12 +270,12 @@ export const applicationCycle = defineType({
         emailField(
           'received',
           'Application Received',
-          'Sent when someone submits.',
+          'Sent when an application is submitted.',
         ),
         emailField(
           'update',
           'Status Update',
-          'Sent when an admin releases a stage. Everyone gets the same email, so only say there is news on the portal. Never say what the news is.',
+          'Sent when an admin releases a stage. Every applicant receives the same email, so do not state the decision.',
         ),
       ],
     }),

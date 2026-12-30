@@ -18,6 +18,7 @@ type QuestionSettings = {
   minWords?: number;
   maxWords?: number;
   scale?: { min: number; max: number };
+  showInList?: boolean;
 };
 
 function question(
@@ -49,15 +50,18 @@ export const applicationCycleDoc = {
   _type: 'applicationCycle',
   title: 'Winter 2027',
   intro:
-    'Thank you for your interest in Bruin Alpha Investment at UCLA. We want to get to know you, so answer in your own words. Your answers save as you go.',
+    'Your progress is saved automatically. You can edit your application until applications close.',
   sections: [
     section('about-you', 'About You', [
       question('name', 'shortText', 'First and Last Name'),
       question('email', 'email', 'What is your UCLA email?'),
       question('grade', 'singleChoice', 'What grade level are you?', {
         options: ['Freshman', 'Sophomore', 'Junior', 'Senior'],
+        showInList: true,
       }),
-      question('majors', 'shortText', 'What are your major(s) / minor(s)?'),
+      question('majors', 'shortText', 'What are your major(s) / minor(s)?', {
+        showInList: true,
+      }),
       question('resume', 'file', 'Upload your resume'),
       question('linkedin', 'url', 'LinkedIn Profile URL', { required: false }),
     ]),

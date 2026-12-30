@@ -332,7 +332,8 @@ const applicationCycleProjection = `{
         maxChoices,
         minWords,
         maxWords,
-        scale
+        scale,
+        showInList
       }
     },
     confirmation,

@@ -2,31 +2,32 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { requireOfficer } from '@/lib/portal/access';
+import { stageLabels } from '@/lib/portal/form/defaults';
 import { loadCycle, loadPortal } from '@/lib/portal/form/load';
-import { formatDayAndTime } from '@/lib/portal/format';
+import { roundFor } from '@/lib/portal/stages';
 import { REVIEW_ROUNDS } from '@/lib/portal/types';
 
 import { ReviewShell } from '../_components/review-shell';
-import {
-  filtersToSearch,
-  orderAround,
-  parseFilters,
-  toParams,
-} from '../_lib/list';
+import { filtersToSearch, parseFilters, toParams } from '../_lib/address';
+import { orderAround } from '../_lib/list';
 import { loadDetail, loadList } from '../_lib/load';
-import { roundOfStage, stageLabels } from '../_lib/stages';
+import '../applicant.css';
+import { Activity } from './_components/activity';
 import { AnswerList } from './_components/answers';
 import { ApplicantBar } from './_components/applicant-bar';
+import { ContactLine } from './_components/contact-line';
 import { EmailList } from './_components/email-list';
-import { FileLink, fileUrl, isPdf } from './_components/file-link';
+import { fileUrl, isPdf } from './_components/file-link';
 import { History } from './_components/history';
 import { StageControl } from './_components/stage-control';
 import { Workspace } from './_components/workspace';
+import { unscoredByRound } from './_lib/queue';
+import { arrangeAnswers } from './_lib/reading';
 
 // No name in the title: titles end up in browser history and analytics.
 export const metadata: Metadata = { title: 'Applicant | Review' };
 
-/** "Send again" waits for the mail service. */
+/** "Resend email" waits for the mail service. */
 export const maxDuration = 60;
 
 export default async function ApplicantPage({
@@ -50,6 +51,7 @@ export default async function ApplicantPage({
   if (!application) notFound();
 
   const isCurrentCycle = portal.cycle?.id === application.cycleId;
+  const idsReadAt = new Date().toISOString();
   const [cycle, items] = isCurrentCycle
     ? [
         portal.cycle,
@@ -61,74 +63,60 @@ export default async function ApplicantPage({
 
   const labels = stageLabels(cycle);
   const isAdmin = viewer.officer === 'admin';
-  const [resume] = application.form
-    .flatMap((section) => section.questions)
-    .filter(({ type }) => type === 'file')
-    .flatMap(({ key }) => {
-      const file = application.files[String(application.answers[key])];
-      return file ? [file] : [];
-    });
+  const { answers, files, emails } = application;
+  const reading = arrangeAnswers({
+    ...application,
+    currentForm: cycle?.sections ?? null,
+  });
+  const resumeKey =
+    reading.contacts.find(({ question }) => question.type === 'file')?.question
+      .key ?? null;
+  const resume = resumeKey ? files[String(answers[resumeKey])] : undefined;
+  const pane =
+    resume && isPdf(resume)
+      ? { url: fileUrl(resume), filename: resume.filename }
+      : null;
+  const place = {
+    id,
+    order: orderAround(items, filters, id),
+    filters: filtersToSearch(filters),
+    round:
+      roundIn('round') ??
+      (filters.stage && roundFor(filters.stage)) ??
+      roundFor(application.stage),
+    isOneRound: filters.stage !== null,
+  };
 
   return (
     <ReviewShell viewer={viewer} active={null} applicationId={id}>
       <ApplicantBar
         key={id}
-        id={id}
         name={application.name}
-        order={orderAround(items, filters, id)}
-        filters={filtersToSearch(filters)}
+        facts={reading.isInBar ? reading.facts : ''}
+        place={place}
       />
       <Workspace
         key={`workspace-${id}`}
-        resume={
-          resume && isPdf(resume)
-            ? { url: fileUrl(resume), filename: resume.filename }
-            : null
-        }
+        resume={pane}
         userId={viewer.userId}
-        applicationId={id}
+        place={place}
+        unscoredIds={unscoredByRound(items)}
+        idsReadAt={idsReadAt}
         reviews={application.reviews}
-        initialRound={
-          roundIn('round') ?? filters.todo ?? roundOfStage(application.stage)
-        }
+        initialRound={place.round ?? application.shownRound}
+        isDecided={roundFor(application.stage) === null}
         isAdmin={isAdmin}
         answers={
           <>
-            <div className="mb-6">
-              <p className="wrap-anywhere">
-                <a href={`mailto:${application.email}`} className="ap-link">
-                  {application.email}
-                </a>
-              </p>
-              <p className="ap-muted rv-small mt-1">
-                Submitted {formatDayAndTime(application.submittedAt)}
-              </p>
-              {resume ? (
-                // On a wide screen the answer below, or the pane, already shows it.
-                <p className="mt-3 lg:hidden">
-                  <a
-                    href={fileUrl(resume)}
-                    className="rv-button"
-                    {...(isPdf(resume)
-                      ? { target: '_blank', rel: 'noopener' }
-                      : { download: resume.filename })}
-                  >
-                    {isPdf(resume) ? 'Open resume' : 'Download resume'}
-                  </a>
-                </p>
-              ) : null}
-              {resume && !isPdf(resume) ? (
-                <p className="rv-notice rv-small mt-3">
-                  The resume is a Word file, which a browser can’t show.{' '}
-                  <FileLink file={resume} />
-                </p>
-              ) : null}
-            </div>
-            <AnswerList
-              form={application.form}
-              answers={application.answers}
-              files={application.files}
+            <ContactLine
+              reading={reading}
+              email={application.email}
+              submittedAt={application.submittedAt}
+              answers={answers}
+              files={files}
+              resumeKey={pane && resumeKey}
             />
+            <AnswerList reading={reading} answers={answers} files={files} />
           </>
         }
       >
@@ -140,19 +128,22 @@ export default async function ApplicantPage({
           labels={labels}
           isAdmin={isAdmin}
           isCurrentCycle={isCurrentCycle}
+          userId={viewer.userId}
         />
-        <EmailList
-          applicationId={id}
-          emails={application.emails}
-          labels={labels}
-          isAdmin={isAdmin}
-        />
-        <History entries={application.history} labels={labels} />
-        <p className="rv-section rv-small ap-muted max-lg:hidden">
-          <kbd className="rv-key">j</kbd> next, <kbd className="rv-key">k</kbd>{' '}
-          previous, <kbd className="rv-key">1</kbd> to{' '}
-          <kbd className="rv-key">5</kbd> to score
-        </p>
+        <Activity
+          hasFailedEmail={emails.some(
+            ({ status }) => status === 'failed' || status === 'unknown',
+          )}
+        >
+          <EmailList
+            applicationId={id}
+            emails={emails}
+            labels={labels}
+            isAdmin={isAdmin}
+            userId={viewer.userId}
+          />
+          <History entries={application.history} labels={labels} />
+        </Activity>
       </Workspace>
     </ReviewShell>
   );

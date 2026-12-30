@@ -20,7 +20,7 @@ export function SaveStatus({
       {text}
       {onRetry && state.saving === 'retrying' ? (
         <button type="button" className="ap-text-button ml-2" onClick={onRetry}>
-          Try now
+          Retry now
         </button>
       ) : null}
     </span>

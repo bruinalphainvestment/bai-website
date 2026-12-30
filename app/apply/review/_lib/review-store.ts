@@ -365,7 +365,7 @@ export function createReviewStore(browser: Browser) {
         return review
           ? { type: response.ok ? 'saved' : 'conflict', stored: review }
           : failed(
-              'Someone else is signed in now. Sign back in to your own account in this tab to save it.',
+              'This browser is signed in to a different account. Sign in to your own account in this tab to save this review.',
             );
       }
       if (status === 401) {
@@ -375,15 +375,12 @@ export function createReviewStore(browser: Browser) {
       }
       if (status < 500 && status !== 408 && status !== 429) {
         return failed(
-          'You may no longer have access, or this application is gone. Copy your notes before you leave.',
+          'The application was removed, or you no longer have access to it. Copy your notes before leaving.',
         );
       }
-      return failed(
-        'Something went wrong on our side. Trying again soon.',
-        true,
-      );
+      return failed('Server error. Retrying.', true);
     } catch {
-      return failed('No connection. Trying again soon.', true);
+      return failed('No connection. Retrying.', true);
     } finally {
       clearTimeout(timer);
     }

@@ -294,6 +294,7 @@ export type ApplicationQuestion = {
     | 'file'
     | 'confirm';
   required?: boolean;
+  showInList?: boolean;
   help?: string;
   placeholder?: string;
   options?: Array<string>;
@@ -1732,7 +1733,7 @@ export type CommitteeRedirectMapQueryResult = Array<{
 
 // Source: sanity/lib/queries.ts
 // Variable: applicationPortalQuery
-// Query: *[_type == "applicationPortal" && _id == "applicationPortal"][0] {    heading,    subheading,    steps[] { _key, title, body },    signInHelp,    upcomingMessage,    closedMessage,    contactEmail,    currentCycle-> {    _id,    title,    opensAt,    closesAt,    intro,    sections[] {      _key,      title,      description,      questions[] {        _key,        type,        label,        help,        placeholder,        required,        options,        allowOther,        maxChoices,        minWords,        maxWords,        scale      }    },    confirmation,    stages,    emails  }  }
+// Query: *[_type == "applicationPortal" && _id == "applicationPortal"][0] {    heading,    subheading,    steps[] { _key, title, body },    signInHelp,    upcomingMessage,    closedMessage,    contactEmail,    currentCycle-> {    _id,    title,    opensAt,    closesAt,    intro,    sections[] {      _key,      title,      description,      questions[] {        _key,        type,        label,        help,        placeholder,        required,        options,        allowOther,        maxChoices,        minWords,        maxWords,        scale,        showInList      }    },    confirmation,    stages,    emails  }  }
 export type ApplicationPortalQueryResult = {
   heading: string | null;
   subheading: string | null;
@@ -1782,6 +1783,7 @@ export type ApplicationPortalQueryResult = {
         minWords: number | null;
         maxWords: number | null;
         scale: Scale | null;
+        showInList: boolean | null;
       }> | null;
     }> | null;
     confirmation: {
@@ -1847,7 +1849,7 @@ export type ApplicationPortalQueryResult = {
 
 // Source: sanity/lib/queries.ts
 // Variable: applicationCycleQuery
-// Query: *[_type == "applicationCycle" && _id == $id][0] {    _id,    title,    opensAt,    closesAt,    intro,    sections[] {      _key,      title,      description,      questions[] {        _key,        type,        label,        help,        placeholder,        required,        options,        allowOther,        maxChoices,        minWords,        maxWords,        scale      }    },    confirmation,    stages,    emails  }
+// Query: *[_type == "applicationCycle" && _id == $id][0] {    _id,    title,    opensAt,    closesAt,    intro,    sections[] {      _key,      title,      description,      questions[] {        _key,        type,        label,        help,        placeholder,        required,        options,        allowOther,        maxChoices,        minWords,        maxWords,        scale,        showInList      }    },    confirmation,    stages,    emails  }
 export type ApplicationCycleQueryResult = {
   _id: string;
   title: string | null;
@@ -1885,6 +1887,7 @@ export type ApplicationCycleQueryResult = {
       minWords: number | null;
       maxWords: number | null;
       scale: Scale | null;
+      showInList: boolean | null;
     }> | null;
   }> | null;
   confirmation: {
@@ -2007,8 +2010,8 @@ declare module '@sanity/client' {
     '\n  *[_type == "committee" && slug.current == $slug][0] {\n    _id,\n    name,\n    "slug": slug.current,\n    tagline,\n    description,\n    curriculum,\n    curriculumEnabled,\n    curriculumHeading,\n    curriculumTerm,\n    learn,\n    learnHeading,\n    differentiator,\n    differentiatorHeading,\n    signatureProjectsHeading,\n    directorQuote,\n    redirectsFrom,\n    accentColor,\n    order,\n    directorPlaceholder,\n    seo,\n    _updatedAt,\n    "directors": directors[]->{\n      _id,\n      firstName,\n      lastName,\n      role,\n      committee,\n      gradYear,\n      bio,\n      linkedinUrl,\n      headshot,\n      photoReleaseObtained,\n      monogramOverride\n    },\n    "director": director->{\n      _id,\n      firstName,\n      lastName,\n      role,\n      committee,\n      gradYear,\n      bio,\n      linkedinUrl,\n      headshot,\n      photoReleaseObtained,\n      monogramOverride\n    },\n    "projects": signatureProjects[]->{\n      _id,\n      name,\n      "slug": slug.current,\n      summary,\n      status\n    }\n  }\n': CommitteeBySlugQueryResult;
     '\n  *[_type == "committee" && defined(slug.current)] {\n    "slug": slug.current\n  }\n': CommitteeSlugsQueryResult;
     '\n  *[_type == "committee" && defined(slug.current)] {\n    "slug": slug.current,\n    redirectsFrom\n  }\n': CommitteeRedirectMapQueryResult;
-    '\n  *[_type == "applicationPortal" && _id == "applicationPortal"][0] {\n    heading,\n    subheading,\n    steps[] { _key, title, body },\n    signInHelp,\n    upcomingMessage,\n    closedMessage,\n    contactEmail,\n    currentCycle-> {\n    _id,\n    title,\n    opensAt,\n    closesAt,\n    intro,\n    sections[] {\n      _key,\n      title,\n      description,\n      questions[] {\n        _key,\n        type,\n        label,\n        help,\n        placeholder,\n        required,\n        options,\n        allowOther,\n        maxChoices,\n        minWords,\n        maxWords,\n        scale\n      }\n    },\n    confirmation,\n    stages,\n    emails\n  }\n  }\n': ApplicationPortalQueryResult;
-    '\n  *[_type == "applicationCycle" && _id == $id][0] {\n    _id,\n    title,\n    opensAt,\n    closesAt,\n    intro,\n    sections[] {\n      _key,\n      title,\n      description,\n      questions[] {\n        _key,\n        type,\n        label,\n        help,\n        placeholder,\n        required,\n        options,\n        allowOther,\n        maxChoices,\n        minWords,\n        maxWords,\n        scale\n      }\n    },\n    confirmation,\n    stages,\n    emails\n  }\n': ApplicationCycleQueryResult;
+    '\n  *[_type == "applicationPortal" && _id == "applicationPortal"][0] {\n    heading,\n    subheading,\n    steps[] { _key, title, body },\n    signInHelp,\n    upcomingMessage,\n    closedMessage,\n    contactEmail,\n    currentCycle-> {\n    _id,\n    title,\n    opensAt,\n    closesAt,\n    intro,\n    sections[] {\n      _key,\n      title,\n      description,\n      questions[] {\n        _key,\n        type,\n        label,\n        help,\n        placeholder,\n        required,\n        options,\n        allowOther,\n        maxChoices,\n        minWords,\n        maxWords,\n        scale,\n        showInList\n      }\n    },\n    confirmation,\n    stages,\n    emails\n  }\n  }\n': ApplicationPortalQueryResult;
+    '\n  *[_type == "applicationCycle" && _id == $id][0] {\n    _id,\n    title,\n    opensAt,\n    closesAt,\n    intro,\n    sections[] {\n      _key,\n      title,\n      description,\n      questions[] {\n        _key,\n        type,\n        label,\n        help,\n        placeholder,\n        required,\n        options,\n        allowOther,\n        maxChoices,\n        minWords,\n        maxWords,\n        scale,\n        showInList\n      }\n    },\n    confirmation,\n    stages,\n    emails\n  }\n': ApplicationCycleQueryResult;
     '\n  *[_type in [\n    "homePage",\n    "aboutPage",\n    "teamPage",\n    "projectsPage",\n    "eventsPage",\n    "trainingPage",\n    "joinPage",\n    "committeesIndexPage"\n  ]] {\n    _type,\n    _updatedAt\n  }\n': SitemapPagesQueryResult;
   }
 }

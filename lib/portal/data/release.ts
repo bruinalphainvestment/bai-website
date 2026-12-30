@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 
 import { getDb } from '../db';
 import { portalApplication, portalEmail, type EmailStatus } from '../db/schema';
@@ -10,17 +10,12 @@ import {
   queueEmails,
   retryDelivery,
 } from '../email';
-import type { Cycle, Stage, Viewer } from '../types';
+import type { Cycle, Viewer } from '../types';
 import { isAboutReleasedStage, reviewable } from './applicants';
+import { lockSeen, type LockedRow, type SeenStage } from './seen';
 import { isId, recordEvent, recordEvents, requireRole } from './shared';
 
 /** What only an admin does: showing applicants their stage, and their emails. */
-
-export type ReleaseItem = {
-  applicationId: string;
-  /** The stage the admin saw when they chose to release it. */
-  stage: Stage;
-};
 
 export type ReleaseResult = {
   released: string[];
@@ -39,46 +34,19 @@ export type ReleaseResult = {
 export async function releaseStages(
   viewer: Viewer,
   cycle: Cycle,
-  items: ReleaseItem[],
+  items: SeenStage[],
 ): Promise<ReleaseResult> {
   requireRole(viewer, 'admin');
-  const seen = new Map(
-    items.map(({ applicationId, stage }) => [applicationId, stage]),
-  );
-  const ids = [...seen.keys()].filter(isId);
   const result: ReleaseResult = { released: [], skipped: [] };
   const emailIds: string[] = [];
 
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const rows =
-      ids.length === 0
-        ? []
-        : await tx
-            .select({
-              id: portalApplication.id,
-              email: portalApplication.applicantEmail,
-              stage: portalApplication.stage,
-              releasedStage: portalApplication.releasedStage,
-            })
-            .from(portalApplication)
-            .where(
-              and(
-                reviewable(viewer),
-                eq(portalApplication.cycleId, cycle.id),
-                inArray(portalApplication.id, ids),
-              ),
-            )
-            // One order for everybody, so two releases can't deadlock.
-            .orderBy(asc(portalApplication.id))
-            .for('update');
-    const rowsById = new Map(rows.map((row) => [row.id, row]));
-    const releasing: typeof rows = [];
-
-    for (const [applicationId, stage] of seen) {
+    const releasing: LockedRow[] = [];
+    const locked = await lockSeen(tx, viewer, cycle.id, items);
+    for (const { applicationId, stage, row } of locked) {
       const skip = (reason: ReleaseResult['skipped'][number]['reason']) =>
         result.skipped.push({ applicationId, reason });
-      const row = rowsById.get(applicationId.toLowerCase());
       if (!row) skip('missing');
       else if (row.stage !== stage) skip('changed');
       else if (row.releasedStage === stage) skip('alreadyReleased');
@@ -118,7 +86,7 @@ export async function releaseStages(
         releasing.map((row) => ({
           applicationId: row.id,
           kind: `update:${row.stage}` as const,
-          to: row.email,
+          to: row.applicantEmail,
         })),
         { sendAgain: true },
       )),

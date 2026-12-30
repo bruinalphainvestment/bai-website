@@ -11,11 +11,11 @@ import {
 } from '../../../_components/icons';
 import { fieldId, GroupField, type FieldProps } from './shell';
 
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
 
 function slotText(position: number): string {
   const ordinal = ORDINALS[position];
-  return ordinal ? `Your ${ordinal} choice` : `Your choice ${position + 1}`;
+  return ordinal ? `${ordinal} choice` : `Choice ${position + 1}`;
 }
 
 type Action = 'up' | 'down' | 'add';
@@ -95,8 +95,8 @@ export function RankingField(props: FieldProps<string[]>) {
     <GroupField {...props} describedByMore={[`${fieldId(key)}-how`]}>
       <div ref={rootRef}>
         <p id={`${fieldId(key)}-how`} className="ap-muted -mt-2 mb-4">
-          Pick your favorite first, then the next. To change the order, drag or
-          use the arrows.
+          Select the options in order of preference. Drag them or use the arrows
+          to change the order.
         </p>
 
         <div ref={listRef}>
@@ -130,7 +130,7 @@ export function RankingField(props: FieldProps<string[]>) {
         </div>
 
         {pool.length > 0 ? (
-          <ul aria-label="Not ranked yet" className="mt-5 grid gap-2">
+          <ul aria-label="Not ranked" className="mt-5 grid gap-2">
             {pool.map((option, index) => (
               <PoolItem
                 key={option}
@@ -220,7 +220,7 @@ function RankedItem({
         <button
           type="button"
           className="ap-icon-button"
-          aria-label={`Take ${option} out of the ranking`}
+          aria-label={`Remove ${option} from the ranking`}
           onClick={onRemove}
         >
           <CloseIcon />

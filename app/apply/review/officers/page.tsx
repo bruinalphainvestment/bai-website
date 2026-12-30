@@ -15,10 +15,14 @@ export default async function OfficersPage() {
     <ReviewShell viewer={viewer} active="officers">
       <h1 className="ap-display rv-title">Officers</h1>
       <p className="mt-2 mb-6 max-w-[68ch]">
-        These people can read every application. Reviewers score, take notes and
-        move applicants. Admins also release decisions and manage this list.
+        Reviewers read applications, score them, and change stages. Admins also
+        release decisions and manage officers.
       </p>
-      <OfficerManager officers={officers} myEmail={viewer.email} />
+      <OfficerManager
+        officers={officers}
+        myEmail={viewer.email}
+        userId={viewer.userId}
+      />
     </ReviewShell>
   );
 }

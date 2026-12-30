@@ -100,7 +100,7 @@ export function AnswerText({
             href={`/api/portal/files/${file.id}`}
             target="_blank"
             rel="noopener"
-            className="ap-link"
+            className="ap-quiet-link font-semibold"
           >
             {file.filename}
           </a>{' '}
@@ -113,7 +113,12 @@ export function AnswerText({
     case 'url': {
       const url = parseWebUrl(value);
       return url ? (
-        <a href={url} target="_blank" rel="noreferrer" className="ap-link">
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="ap-quiet-link font-semibold"
+        >
           {value}
         </a>
       ) : (
@@ -121,7 +126,7 @@ export function AnswerText({
       );
     }
     case 'scale':
-      return question.scale ? `${value} out of ${question.scale.max}` : value;
+      return question.scale ? `${value} of ${question.scale.max}` : value;
     default:
       return <span className="ap-prose block">{value}</span>;
   }

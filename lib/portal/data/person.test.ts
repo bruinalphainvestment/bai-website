@@ -212,7 +212,7 @@ describe('deleting a person', () => {
     const { applicationId } = await applicant();
     const review = { applicationId, round: 'application', score: 5 } as const;
     await saveReview(second, fromOnePage({ ...review, notes: 'good' }));
-    await setStage(second, applicationId, 'coffeeChat');
+    await setStage(second, { applicationId, stage: 'applied' }, 'coffeeChat');
     await applicant(officer);
     const [saved] = await db
       .select({ updatedAt: portalReview.updatedAt })
