@@ -402,7 +402,7 @@ describe('what an applicant can see', () => {
     const before = await getMine(applicant, cycle.id);
 
     const reviewer = await makeViewer(db, 'reviewer', 'Secret Reviewer');
-    expect(await setStage(reviewer, draft.id, 'rejected')).toEqual({
+    expect(await setStage(reviewer, draft.id, 'rejected', 'applied')).toEqual({
       ok: true,
     });
     expect(

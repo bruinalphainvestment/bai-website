@@ -1,10 +1,12 @@
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 
+import type { StageLabels } from '@/lib/portal/stages';
 import { STAGES, type Stage } from '@/lib/portal/types';
 
-import type { countStages, Filters } from '../_lib/list';
-import { isShortcut } from '../_lib/shortcuts';
+import type { Filters } from '../_lib/address';
+import type { StageCounts } from '../_lib/list';
+import { useShortcuts } from './use-shortcuts';
 
 /** Search, stage and "not scored by you", in one row where they fit. */
 export function ListToolbar({
@@ -18,23 +20,19 @@ export function ListToolbar({
 }: {
   filters: Filters;
   query: string;
-  counts: ReturnType<typeof countStages>;
-  stageLabels: Record<Stage, string>;
+  counts: StageCounts;
+  stageLabels: StageLabels;
   linkWith: (patch: Partial<Filters>) => string;
   onChange: (patch: Partial<Filters>) => void;
   onQuery: (query: string) => void;
 }) {
   const searchRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== '/' || !isShortcut(event)) return;
-      event.preventDefault();
+  useShortcuts({
+    '/': () => {
       searchRef.current?.focus();
       searchRef.current?.select();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    },
+  });
 
   return (
     <div className="rv-toolbar">

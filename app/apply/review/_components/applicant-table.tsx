@@ -7,16 +7,12 @@ import {
   formatDay,
   formatDayAndTime,
 } from '@/lib/portal/format';
-import type { Stage } from '@/lib/portal/types';
+import { roundFor, type StageLabels } from '@/lib/portal/stages';
 
-import {
-  isReleased,
-  type ListItem,
-  type RoundView,
-  type Sort,
-} from '../_lib/list';
+import type { Sort } from '../_lib/address';
+import { isReleased, type ListItem } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
-import { roundFor, shownRound } from '../_lib/queue';
+import { shownRound, type RoundView } from '../_lib/rounds';
 import { SelectAll } from './select-all';
 import type { Selection } from './use-selection';
 
@@ -41,7 +37,7 @@ export function ApplicantTable({
   sort: Sort;
   /** What follows the path in a link that keeps the filters and the search. */
   search: string;
-  stageLabels: Record<Stage, string>;
+  stageLabels: StageLabels;
   selection: Selection;
   onSort: (sort: Sort) => void;
 }) {

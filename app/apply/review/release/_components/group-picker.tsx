@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
-
 import type { Stage, StageCopy } from '@/lib/portal/types';
 
-export type Applicant = {
+import { AllCheckbox } from '../../_components/all-checkbox';
+
+type Applicant = {
   id: string;
+  stage: Stage;
   name: string;
   email: string;
   /** What they see now. */
@@ -13,26 +14,15 @@ export type Applicant = {
 /** Everyone who is waiting for one and the same decision. */
 export type Group = { stage: Stage; copy: StageCopy; applicants: Applicant[] };
 
-/** By application id: the decision that was selected for them. */
-export type Picks = ReadonlyMap<string, { stage: Stage; name: string }>;
-
 export function GroupPicker({
   group: { stage, copy, applicants },
-  picks,
-  onPick,
+  isTicked,
+  onTick,
 }: {
   group: Group;
-  picks: Picks;
-  onPick: (applicants: Applicant[], isPicked: boolean) => void;
+  isTicked: (id: string) => boolean;
+  onTick: (applicants: Applicant[], isTicked: boolean) => void;
 }) {
-  const picked = applicants.filter(({ id }) => picks.has(id)).length;
-  const allRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (allRef.current) {
-      allRef.current.indeterminate = picked > 0 && picked < applicants.length;
-    }
-  }, [picked, applicants.length]);
-
   return (
     <section
       aria-labelledby={`release-${stage}`}
@@ -48,11 +38,10 @@ export function GroupPicker({
         <legend className="sr-only">Release {copy.label} to</legend>
         {applicants.length > 1 ? (
           <label className="rv-check font-semibold">
-            <input
-              ref={allRef}
-              type="checkbox"
-              checked={picked === applicants.length}
-              onChange={(event) => onPick(applicants, event.target.checked)}
+            <AllCheckbox
+              ticked={applicants.filter(({ id }) => isTicked(id)).length}
+              total={applicants.length}
+              onTick={(isAll) => onTick(applicants, isAll)}
             />
             Select all {applicants.length}
           </label>
@@ -63,9 +52,9 @@ export function GroupPicker({
               <label className="rv-check">
                 <input
                   type="checkbox"
-                  checked={picks.has(applicant.id)}
+                  checked={isTicked(applicant.id)}
                   onChange={(event) =>
-                    onPick([applicant], event.target.checked)
+                    onTick([applicant], event.target.checked)
                   }
                 />
                 <span className="rv-release-row">

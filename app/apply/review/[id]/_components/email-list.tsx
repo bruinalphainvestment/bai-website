@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 
 import type { ApplicationDetail } from '@/lib/portal/data/applicants';
 import { formatDayAndTime } from '@/lib/portal/format';
+import type { StageLabels } from '@/lib/portal/stages';
 import type { Stage } from '@/lib/portal/types';
 
 import { retryEmailAction, type RetryResult } from '../../actions';
@@ -36,7 +37,7 @@ function describe({ status, sentAt }: Email): string {
   }
 }
 
-function title(kind: Email['kind'], labels: Record<Stage, string>): string {
+function title(kind: Email['kind'], labels: StageLabels): string {
   return kind === 'received'
     ? 'Application received'
     : `Status update: ${labels[kind.slice('update:'.length) as Stage]}`;
@@ -52,7 +53,7 @@ export function EmailList({
 }: {
   applicationId: string;
   emails: Email[];
-  labels: Record<Stage, string>;
+  labels: StageLabels;
   isAdmin: boolean;
   userId: string;
 }) {

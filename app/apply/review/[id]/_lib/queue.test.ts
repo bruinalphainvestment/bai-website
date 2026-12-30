@@ -7,12 +7,7 @@ import {
   type Stage,
 } from '@/lib/portal/types';
 
-import {
-  isScoredHere,
-  nextAfter,
-  readQueue,
-  unscoredByRound,
-} from './progress';
+import { isScoredHere, nextAfter, readQueue, unscoredByRound } from './queue';
 
 function item(id: string, stage: Stage, scoredIn: ReviewRound[] = []) {
   return {

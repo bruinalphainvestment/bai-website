@@ -8,6 +8,7 @@ import {
   type ApplicationDetail,
 } from '@/lib/portal/data/applicants';
 import type { MyReview } from '@/lib/portal/data/review';
+import { factsText } from '@/lib/portal/form/facts';
 import { recordOf } from '@/lib/portal/record';
 import {
   REVIEW_ROUNDS,
@@ -16,8 +17,8 @@ import {
 } from '@/lib/portal/types';
 
 import { describeHistory, type HistoryEntry } from './history';
-import type { ListItem, RoundView } from './list';
-import { shownRound } from './queue';
+import type { ListItem } from './list';
+import { shownRound, type RoundView } from './rounds';
 
 /**
  * What an officer's browser is sent. Officers score before they see what others
@@ -40,7 +41,7 @@ export async function loadList(
   ]);
   return items.map((item) => ({
     ...item,
-    facts: (facts.get(item.id) ?? []).map(({ value }) => value).join(', '),
+    facts: factsText(facts.get(item.id) ?? []),
     rounds: recordOf(REVIEW_ROUNDS, (round): RoundView => {
       const { scores, average, myScore } = item.rounds[round];
       const isHidden = scores > 0 && myScore === null && !showAll;

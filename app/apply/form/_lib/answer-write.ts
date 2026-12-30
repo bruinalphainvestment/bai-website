@@ -4,7 +4,6 @@
  */
 import { createHash } from 'node:crypto';
 
-import { withoutMarks } from '@/lib/portal/form/facts';
 import type {
   MyApplication,
   SaveInput,
@@ -13,6 +12,7 @@ import type {
 } from '@/lib/portal/data/applications';
 import { sameAnswers } from '@/lib/portal/form/answers';
 import { cycleState } from '@/lib/portal/form/cycle-state';
+import { withoutMarks } from '@/lib/portal/form/facts';
 import { validateAnswers } from '@/lib/portal/form/validate';
 import type { Cycle, FormSection } from '@/lib/portal/types';
 

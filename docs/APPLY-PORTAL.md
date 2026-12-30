@@ -32,16 +32,18 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 
 ## Where the code is
 
-| Where                           | What                                                                                                                                                    |
-| :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lib/portal/data/`              | Every query. `applications.ts` is the applicant's own; for officers, `applicants.ts` reads, `review.ts` writes scores and stages, `release.ts` releases |
-| `lib/portal/form/`              | The form: `current.ts` loads the cycle, `validate.ts` checks answers, `answers.ts` compares them, `progress.ts` says how far along someone is           |
-| `lib/portal/format.ts`          | How dates, counts and sizes are written                                                                                                                 |
-| `app/apply/form/_lib/`          | Autosave in the browser: `draft-store.ts` decides what to send, `writes.ts` and `merge.ts` say what a reply means, `uploads.ts` sends files             |
-| `app/apply/form/_lib/handle.ts` | Autosave on the server, with `answer-write.ts`                                                                                                          |
-| `app/apply/review/_lib/`        | `review-store.ts` saves reviews, `draft.ts` joins two versions, `load.ts` hides what an officer may not see yet, `queue.ts` gives each stage its round  |
-| `app/apply/review/[id]/_lib/`   | One applicant's page: `progress.ts` picks who is scored next, `reading.ts` arranges the answers                                                         |
-| `app/apply/_lib/`               | Signing out, and what is kept in the browser tab until it is saved                                                                                      |
+| Where                           | What                                                                                                                                                                                                      |
+| :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/portal/data/`              | Every query. `applications.ts` is the applicant's own; for officers, `applicants.ts` reads, `review.ts` writes scores and stages, `release.ts` releases, `seen.ts` compares with the stage they saw       |
+| `lib/portal/form/`              | The form: `current.ts` loads the cycle, `validate.ts` checks answers, `answers.ts` compares them, `progress.ts` says how far along someone is                                                             |
+| `lib/portal/format.ts`          | How dates, counts and sizes are written                                                                                                                                                                   |
+| `lib/portal/stages.ts`          | Which round belongs to which stage, and what rounds are called                                                                                                                                            |
+| `app/apply/form/_lib/`          | Autosave in the browser: `draft-store.ts` decides what to send, `writes.ts` and `merge.ts` say what a reply means, `uploads.ts` sends files                                                               |
+| `app/apply/form/_lib/handle.ts` | Autosave on the server, with `answer-write.ts`                                                                                                                                                            |
+| `app/apply/review/_lib/`        | `review-store.ts` saves reviews, `draft.ts` joins two versions, `load.ts` hides what an officer may not see yet, `list.ts` filters and sorts, `address.ts` is the list's address, `ticks.ts` who's ticked |
+| `app/apply/review/[id]/_lib/`   | One applicant's page: `queue.ts` picks who is scored next, `reading.ts` arranges the answers                                                                                                              |
+| `app/apply/_lib/`               | Signing out, and what is kept in the browser tab until it is saved                                                                                                                                        |
+| `tests/portal/`                 | The browser tests. `officers.ts` has the people and the steps that the `officer-*.spec.ts` files share                                                                                                    |
 
 ## Rules the code keeps
 

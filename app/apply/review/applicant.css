@@ -16,6 +16,13 @@
 }
 
 @layer components {
+  .rv:has(.rv-bar) {
+    /* Height of the bar, which other things stick below. */
+    --rv-bar: 3.5rem;
+
+    padding-top: 0;
+  }
+
   /* The bar leads back to the list, and the list to the other pages. */
   .apply:has(.rv-bar) .rv-nav {
     display: none;
@@ -517,6 +524,12 @@
     background: var(--color-navy);
     color: var(--color-cream);
     font-weight: 600;
+  }
+
+  @media (forced-colors: active) {
+    .rv-scores label:has(:checked) {
+      border: 3px solid Highlight;
+    }
   }
 
   .rv-scores label:has(:focus-visible) {

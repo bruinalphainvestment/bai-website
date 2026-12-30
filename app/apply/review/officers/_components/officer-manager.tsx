@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from 'react';
 import type { Officer } from '@/lib/portal/data/officers';
 import { count } from '@/lib/portal/format';
 
+import { ConfirmDialog } from '../../_components/confirm-dialog';
 import {
   addOfficerAction,
   changeRoleAction,
@@ -121,43 +122,29 @@ export function OfficerManager({
         />
       </section>
 
-      <dialog
+      <ConfirmDialog
         ref={dialogRef}
-        className="rv-dialog"
-        aria-labelledby="remove-title"
+        title={
+          <span className="wrap-anywhere">
+            Remove {removing?.name ?? removing?.email}?
+          </span>
+        }
+        action="Remove officer"
+        onConfirm={() => {
+          dialogRef.current?.close();
+          if (!removing) return;
+          const { email, name } = removing;
+          run(
+            () => removeOfficerAction({ account: userId, email }),
+            `Removed ${name ?? email}.`,
+            inList,
+          );
+        }}
       >
-        <h2 id="remove-title" className="ap-display rv-heading wrap-anywhere">
-          Remove {removing?.name ?? removing?.email}?
-        </h2>
         <p className="mt-2">
           Access ends immediately. Scores and notes are kept.
         </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            className="rv-button"
-            onClick={() => dialogRef.current?.close()}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="rv-button rv-button-primary"
-            onClick={() => {
-              dialogRef.current?.close();
-              if (!removing) return;
-              const { email, name } = removing;
-              run(
-                () => removeOfficerAction({ account: userId, email }),
-                `Removed ${name ?? email}.`,
-                inList,
-              );
-            }}
-          >
-            Remove officer
-          </button>
-        </div>
-      </dialog>
+      </ConfirmDialog>
     </div>
   );
 }

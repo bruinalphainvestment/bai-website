@@ -5,6 +5,7 @@ import { requireOfficer } from '@/lib/portal/access';
 import { getMine } from '@/lib/portal/data/applications';
 import { storageNotice } from '@/lib/portal/data/usage';
 import { emailConfig } from '@/lib/portal/env';
+import { stageLabels } from '@/lib/portal/form/defaults';
 import { loadPortal } from '@/lib/portal/form/load';
 import { count } from '@/lib/portal/format';
 
@@ -12,10 +13,10 @@ import { ApplicantList } from './_components/applicant-list';
 import { EmailNotice } from './_components/email-notice';
 import { ReviewShell } from './_components/review-shell';
 import { StorageNotice } from './_components/storage-notice';
+import { parseFilters, toParams } from './_lib/address';
 import { findUndelivered } from './_lib/emails';
-import { isReleased, parseFilters, toParams } from './_lib/list';
+import { isReleased } from './_lib/list';
 import { loadList } from './_lib/load';
-import { stageLabels } from './_lib/stages';
 
 export const metadata: Metadata = { title: 'Applicants | Review' };
 

@@ -3,11 +3,12 @@
  * browser gets ids only: no score, and nothing about what other officers did.
  */
 import { recordOf } from '@/lib/portal/record';
+import { roundFor } from '@/lib/portal/stages';
 import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
 import type { ListItem } from '../../_lib/list';
-import { isUnscored, roundFor } from '../../_lib/queue';
 import type { ReviewEntry } from '../../_lib/review-store';
+import { isUnscored } from '../../_lib/rounds';
 
 /** By the round each applicant is in. Applicants with a decision are in none. */
 export type UnscoredIds = Record<ReviewRound, string[]>;
@@ -62,6 +63,12 @@ function roundsFrom(round: ReviewRound | null): ReviewRound[] {
   return [...REVIEW_ROUNDS.slice(start), ...REVIEW_ROUNDS.slice(0, start)];
 }
 
+export type QueueState = {
+  next: { id: string; round: ReviewRound } | null;
+  /** In this round, with the applicant on the page. */
+  left: number;
+};
+
 /**
  * An officer scores one round at a time. Someone who is moved to another stage
  * leaves the queue, and the next round starts only when this one has nobody
@@ -80,11 +87,7 @@ export function readQueue(
   },
   unscoredIds: UnscoredIds,
   hasScoreHere: (id: string, round: ReviewRound) => boolean,
-): {
-  next: { id: string; round: ReviewRound } | null;
-  /** In this round, with the applicant on the page. */
-  left: number;
-} {
+): QueueState {
   const { id, ids, round, isOneRound } = place;
   const leftIn = (one: ReviewRound) => {
     const unscored = new Set(

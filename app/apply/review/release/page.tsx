@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 
 import { requireAdmin } from '@/lib/portal/access';
 import { emailConfig } from '@/lib/portal/env';
+import { stageLabels } from '@/lib/portal/form/defaults';
 import { loadPortal } from '@/lib/portal/form/load';
 import { STAGES } from '@/lib/portal/types';
 
@@ -10,7 +11,6 @@ import { ReviewShell } from '../_components/review-shell';
 import { findUndelivered } from '../_lib/emails';
 import { isReleased } from '../_lib/list';
 import { loadList } from '../_lib/load';
-import { stageLabels } from '../_lib/stages';
 import { ReleaseForm } from './_components/release-form';
 
 export const metadata: Metadata = { title: 'Release decisions | Review' };
@@ -33,6 +33,7 @@ export default async function ReleasePage() {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(({ id, name, email, releasedStage }) => ({
         id,
+        stage,
         name,
         email,
         sees: releasedStage ? labels[releasedStage] : null,

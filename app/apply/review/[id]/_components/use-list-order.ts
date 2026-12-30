@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { ReviewRound } from '@/lib/portal/types';
 
-import { queryToHash } from '../../_lib/list';
+import { queryToHash } from '../../_lib/address';
 import { getOrder, subscribeToOrder } from '../../_lib/list-order';
 import { useSearchText } from '../../_lib/search-text';
 

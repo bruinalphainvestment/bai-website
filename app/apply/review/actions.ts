@@ -3,7 +3,12 @@
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 
-import { isPageOf, requireAdmin, requireOfficer } from '@/lib/portal/access';
+import {
+  isPageOf,
+  requireAdmin,
+  requireOfficer,
+  type OfficerViewer,
+} from '@/lib/portal/access';
 import { getApplication } from '@/lib/portal/data/applicants';
 import {
   addOfficer,
@@ -40,6 +45,21 @@ const pageSchema = z.object({
   account: z.string(),
 });
 
+/** What was sent, or why it can't be used. Then nothing may change. */
+function readInput<Input extends z.output<typeof pageSchema>>(
+  viewer: OfficerViewer,
+  schema: z.ZodType<Input>,
+  input: unknown,
+):
+  | { ok: true; data: Omit<Input, 'account'> }
+  | { ok: false; reason: 'invalid' | 'account' } {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+  const { account, ...data } = parsed.data;
+  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
+  return { ok: true, data };
+}
+
 /** An application, with the stage the officer saw. */
 const stageSchema = z.object({
   applicationId: z.guid(),
@@ -55,11 +75,9 @@ export async function setStageAction(
   input: z.input<typeof setStageSchema>,
 ): Promise<SetStageResult | { ok: false; reason: 'refused' }> {
   const viewer = await requireOfficer();
-  const parsed = setStageSchema.safeParse(input);
-  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) {
-    return { ok: false, reason: 'refused' };
-  }
-  const { applicationId, stage, to } = parsed.data;
+  const read = readInput(viewer, setStageSchema, input);
+  if (!read.ok) return { ok: false, reason: 'refused' };
+  const { applicationId, stage, to } = read.data;
   const result = await setStage(viewer, applicationId, to, stage);
   refresh();
   return result;
@@ -75,11 +93,11 @@ export async function moveApplicantsAction(
   input: z.input<typeof moveSchema>,
 ): Promise<MoveResult | null> {
   const viewer = await requireOfficer();
-  const parsed = moveSchema.safeParse(input);
-  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return null;
+  const read = readInput(viewer, moveSchema, input);
+  if (!read.ok) return null;
   const cycle = await loadCurrentCycle();
   if (!cycle) return null;
-  const { applications, to } = parsed.data;
+  const { applications, to } = read.data;
   const result = await setStages(viewer, cycle.id, applications, to);
   refresh();
   return result;
@@ -93,11 +111,11 @@ export async function releaseAction(
   input: z.input<typeof applicationsSchema>,
 ): Promise<ReleaseResult | 'noCycle' | null> {
   const viewer = await requireAdmin();
-  const parsed = applicationsSchema.safeParse(input);
-  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return null;
+  const read = readInput(viewer, applicationsSchema, input);
+  if (!read.ok) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
   if (!cycle) return 'noCycle';
-  const result = await releaseStages(viewer, cycle, parsed.data.applications);
+  const result = await releaseStages(viewer, cycle, read.data.applications);
   refresh();
   return result;
 }
@@ -110,8 +128,7 @@ export async function resendAction(
   input: z.input<typeof pageSchema>,
 ): Promise<{ requeued: number } | 'noCycle' | null> {
   const viewer = await requireAdmin();
-  const parsed = pageSchema.safeParse(input);
-  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) return null;
+  if (!readInput(viewer, pageSchema, input).ok) return null;
   const cycle = await loadCurrentCycle({ fresh: true });
   if (!cycle) return 'noCycle';
   const { requeued } = await resendUndelivered(viewer, cycle);
@@ -154,11 +171,9 @@ export async function retryEmailAction(
   input: z.input<typeof retrySchema>,
 ): Promise<RetryResult> {
   const viewer = await requireAdmin();
-  const parsed = retrySchema.safeParse(input);
-  if (!parsed.success || !isPageOf(viewer, parsed.data.account)) {
-    return 'refused';
-  }
-  const { applicationId, emailId } = parsed.data;
+  const read = readInput(viewer, retrySchema, input);
+  if (!read.ok) return 'refused';
+  const { applicationId, emailId } = read.data;
 
   // An application from an earlier cycle gets that cycle's email.
   const application = await getApplication(viewer, applicationId);
@@ -212,17 +227,15 @@ export async function addOfficerAction(
   input: z.input<typeof officerSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  const parsed = officerSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const { account, ...officer } = parsed.data;
-  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
+  const read = readInput(viewer, officerSchema, input);
+  if (!read.ok) return read;
 
   return orForbidden(async () => {
     // Adding someone twice would quietly change their role and name.
     const officers = await listOfficers(viewer);
-    return officers.some(({ email }) => email === officer.email)
+    return officers.some(({ email }) => email === read.data.email)
       ? { ok: false, reason: 'exists' }
-      : addOfficer(viewer, officer);
+      : addOfficer(viewer, read.data);
   });
 }
 
@@ -230,10 +243,9 @@ export async function changeRoleAction(
   input: z.input<typeof roleSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  const parsed = roleSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const { account, email, role } = parsed.data;
-  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
+  const read = readInput(viewer, roleSchema, input);
+  if (!read.ok) return read;
+  const { email, role } = read.data;
 
   return orForbidden(async () => {
     const officers = await listOfficers(viewer);
@@ -249,9 +261,7 @@ export async function removeOfficerAction(
   input: z.input<typeof removeSchema>,
 ): Promise<OfficerActionResult> {
   const viewer = await requireAdmin();
-  const parsed = removeSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: 'invalid' };
-  const { account, email } = parsed.data;
-  if (!isPageOf(viewer, account)) return { ok: false, reason: 'account' };
-  return orForbidden(() => removeOfficer(viewer, email));
+  const read = readInput(viewer, removeSchema, input);
+  if (!read.ok) return read;
+  return orForbidden(() => removeOfficer(viewer, read.data.email));
 }

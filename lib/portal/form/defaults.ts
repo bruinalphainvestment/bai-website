@@ -1,4 +1,12 @@
-import type { Cycle, EmailCopy, Stage, StageCopy } from '../types';
+import { recordOf } from '../record';
+import type { StageLabels } from '../stages';
+import {
+  STAGES,
+  type Cycle,
+  type EmailCopy,
+  type Stage,
+  type StageCopy,
+} from '../types';
 
 /**
  * Copy used when an officer leaves a field empty. The Studio also offers it as
@@ -96,6 +104,12 @@ export const DEFAULT_STAGES: Record<Stage, StageCopy> = {
     ctaUrl: null,
   },
 };
+
+/** The club's own names for the stages, or the usual ones when the cycle is gone. */
+export function stageLabels(cycle: Cycle | null): StageLabels {
+  const copy = cycle?.stages ?? DEFAULT_STAGES;
+  return recordOf(STAGES, (stage) => copy[stage].label);
+}
 
 export const DEFAULT_EMAILS: Record<'received' | 'update', EmailCopy> = {
   received: {

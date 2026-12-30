@@ -2,19 +2,16 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { requireOfficer } from '@/lib/portal/access';
+import { stageLabels } from '@/lib/portal/form/defaults';
 import { loadCycle, loadPortal } from '@/lib/portal/form/load';
+import { roundFor } from '@/lib/portal/stages';
 import { REVIEW_ROUNDS } from '@/lib/portal/types';
 
 import { ReviewShell } from '../_components/review-shell';
-import {
-  filtersToSearch,
-  orderAround,
-  parseFilters,
-  toParams,
-} from '../_lib/list';
+import { filtersToSearch, parseFilters, toParams } from '../_lib/address';
+import { orderAround } from '../_lib/list';
 import { loadDetail, loadList } from '../_lib/load';
-import { roundFor } from '../_lib/queue';
-import { stageLabels } from '../_lib/stages';
+import '../applicant.css';
 import { Activity } from './_components/activity';
 import { AnswerList } from './_components/answers';
 import { ApplicantBar } from './_components/applicant-bar';
@@ -24,7 +21,7 @@ import { fileUrl, isPdf } from './_components/file-link';
 import { History } from './_components/history';
 import { StageControl } from './_components/stage-control';
 import { Workspace } from './_components/workspace';
-import { unscoredByRound } from './_lib/progress';
+import { unscoredByRound } from './_lib/queue';
 import { arrangeAnswers } from './_lib/reading';
 
 // No name in the title: titles end up in browser history and analytics.

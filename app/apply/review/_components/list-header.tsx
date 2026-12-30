@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
-import { queueHref, type nextUnscored } from '../_lib/list';
+import { queueHref } from '../_lib/address';
+import type { StartingPoint } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
 
 /** Where this officer stands, and the button that takes them to the next one. */
@@ -14,7 +15,7 @@ export function ListHeader({
   headingRef: React.Ref<HTMLHeadingElement>;
   title: string;
   progress: { scored: number; total: number };
-  next: ReturnType<typeof nextUnscored>;
+  next: StartingPoint | null;
   actions: React.ReactNode;
 }) {
   return (

@@ -1,9 +1,9 @@
 'use client';
 
 import { Keyboard } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 
-import { isShortcut } from '../../_lib/shortcuts';
+import { useShortcuts } from '../../_components/use-shortcuts';
 
 const SHORTCUTS: { keys: string[]; action: string }[] = [
   { keys: ['1', '5'], action: 'Score' },
@@ -16,16 +16,7 @@ const SHORTCUTS: { keys: string[]; action: string }[] = [
 /** The keys of an applicant's page. Each has a button that does the same. */
 export function ShortcutsHelp() {
   const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== '?' || !isShortcut(event)) return;
-      event.preventDefault();
-      dialogRef.current?.showModal();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useShortcuts({ '?': () => dialogRef.current?.showModal() });
 
   return (
     <>

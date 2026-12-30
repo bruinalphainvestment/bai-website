@@ -1,9 +1,0 @@
-import { DEFAULT_STAGES } from '@/lib/portal/form/defaults';
-import { recordOf } from '@/lib/portal/record';
-import { STAGES, type Cycle, type Stage } from '@/lib/portal/types';
-
-/** The club's own names for the stages, or the usual ones when the cycle is gone. */
-export function stageLabels(cycle: Cycle | null): Record<Stage, string> {
-  const copy = cycle?.stages ?? DEFAULT_STAGES;
-  return recordOf(STAGES, (stage) => copy[stage].label);
-}

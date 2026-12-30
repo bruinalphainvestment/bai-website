@@ -1,18 +1,11 @@
-import Link from 'next/link';
-
 import type { ReleaseResult } from '@/lib/portal/data/release';
 import { count } from '@/lib/portal/format';
 
+import { SkippedApplicants } from '../../_components/skipped-applicants';
 import type { Group } from './group-picker';
 
 /** The names and stages come from what was on screen when it was released. */
 export type Outcome = { result: ReleaseResult; groups: Group[] };
-
-const SKIPPED: Record<ReleaseResult['skipped'][number]['reason'], string> = {
-  changed: 'moved by another officer',
-  alreadyReleased: 'already released',
-  missing: 'no longer available',
-};
 
 export function OutcomeReport({
   outcome: { result, groups },
@@ -21,13 +14,7 @@ export function OutcomeReport({
   outcome: Outcome;
   isEmailSetUp: boolean;
 }) {
-  const names = new Map(
-    groups.flatMap((group) =>
-      group.applicants.map(({ id, name }) => [id, name]),
-    ),
-  );
   const released = new Set(result.released);
-  const { skipped } = result;
   return (
     <div className="rv-notice mb-8 space-y-2">
       <h2 className="font-semibold">
@@ -48,25 +35,11 @@ export function OutcomeReport({
           })}
         </ul>
       ) : null}
-      {skipped.length > 0 ? (
-        <p className="wrap-anywhere">
-          Not released:{' '}
-          {skipped.map(({ applicationId, reason }, index) => (
-            <span key={applicationId}>
-              {index > 0 ? ', ' : null}
-              <Link
-                href={`/review/${applicationId}`}
-                prefetch={false}
-                className="ap-link"
-              >
-                {names.get(applicationId)}
-              </Link>{' '}
-              ({SKIPPED[reason]})
-            </span>
-          ))}
-          .
-        </p>
-      ) : null}
+      <SkippedApplicants
+        label="Not released"
+        skipped={result.skipped}
+        applicants={groups.flatMap(({ applicants }) => applicants)}
+      />
     </div>
   );
 }

@@ -48,3 +48,8 @@ export function factsOf(sections: FormSection[], answers: Answers): Fact[] {
       return speaksForItself(type, value) ? [{ key, label, value }] : [];
     });
 }
+
+/** "Junior, Economics". Empty when there are none. */
+export function factsText(facts: Fact[]): string {
+  return facts.map(({ value }) => value).join(', ');
+}

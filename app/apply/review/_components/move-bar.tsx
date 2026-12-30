@@ -1,20 +1,18 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
 import type { MoveResult } from '@/lib/portal/data/review';
 import { count } from '@/lib/portal/format';
+import type { StageLabels } from '@/lib/portal/stages';
 import { STAGES, type Stage } from '@/lib/portal/types';
 
 import { moveApplicantsAction } from '../actions';
 import type { ListItem } from '../_lib/list';
+import { toSeenStages } from '../_lib/ticks';
+import { ConfirmDialog } from './confirm-dialog';
+import { SkippedApplicants } from './skipped-applicants';
 import type { Selection } from './use-selection';
-
-const SKIPPED: Record<MoveResult['skipped'][number]['reason'], string> = {
-  changed: 'moved by another officer',
-  missing: 'no longer available',
-};
 
 /** What the dialog shows is what is sent, whatever the list does behind it. */
 type Move = { to: Stage; moving: ListItem[]; already: number };
@@ -31,33 +29,36 @@ export function MoveBar({
   selection: Selection;
   /** The applicants on screen, who may not be the selected ones. */
   shown: ListItem[];
-  stageLabels: Record<Stage, string>;
+  stageLabels: StageLabels;
   userId: string;
   /** The button that had the focus is about to go. */
   onClose: () => void;
 }) {
   const [to, setTo] = useState<Stage | null>(null);
   const [move, setMove] = useState<Move | null>(null);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** What came of the last move. */
+  const [report, setReport] = useState<Outcome | { error: string } | null>(
+    null,
+  );
   const [isPending, startTransition] = useTransition();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (outcome || error) messageRef.current?.focus();
-  }, [outcome, error]);
+    if (report) messageRef.current?.focus();
+  }, [report]);
 
   const isSelecting = selected.length > 0;
   const hidden = selected.filter((item) => !shown.includes(item)).length;
-  const hasMessage = Boolean(outcome || error) || dropped.length > 0;
+  const hasMessage = report !== null || dropped.length > 0;
   const moving = selected.filter(({ stage }) => stage !== to);
-  // What the last move did gives way to the next selection.
-  if (isSelecting && outcome) setOutcome(null);
+  // What a move did gives way to the next selection. An error stays with the
+  // selection it is about.
+  if (isSelecting && report && 'result' in report) setReport(null);
 
   const confirm = () => {
     if (!to) return;
-    setError(null);
+    setReport(null);
     setMove({ to, moving, already: selected.length - moving.length });
     dialogRef.current?.showModal();
   };
@@ -66,31 +67,29 @@ export function MoveBar({
     if (!move) return;
     // The list updates before the answer is here, and these are no surprise.
     clear();
-    const restore = () => select(selected, true);
+    const fail = (error: string) => {
+      select(selected, true);
+      setReport({ error });
+    };
     startTransition(async () => {
       try {
         const result = await moveApplicantsAction({
           account: userId,
-          applications: move.moving.map(({ id, stage }) => ({
-            applicationId: id,
-            stage,
-          })),
+          applications: toSeenStages(move.moving),
           to: move.to,
         });
         dialogRef.current?.close();
         if (!result) {
-          restore();
-          setError(
+          fail(
             'No applicants were moved. Reload the page before trying again.',
           );
           return;
         }
         setTo(null);
-        setOutcome({ move, result });
+        setReport({ move, result });
       } catch {
         dialogRef.current?.close();
-        restore();
-        setError(
+        fail(
           'The move could not be confirmed. Reload the page before trying again.',
         );
       }
@@ -104,13 +103,13 @@ export function MoveBar({
           {hasMessage ? (
             <div className="flex w-full items-start justify-between gap-6">
               <div ref={messageRef} tabIndex={-1} className="self-center">
-                {error ? (
+                {report && 'error' in report ? (
                   <p role="alert" className="ap-error-text">
-                    {error}
+                    {report.error}
                   </p>
                 ) : null}
-                {outcome ? (
-                  <OutcomeText outcome={outcome} stageLabels={stageLabels} />
+                {report && 'result' in report ? (
+                  <OutcomeText outcome={report} stageLabels={stageLabels} />
                 ) : null}
                 {dropped.length > 0 ? (
                   <p role="alert" className="wrap-anywhere">
@@ -125,8 +124,7 @@ export function MoveBar({
                 type="button"
                 className="rv-link"
                 onClick={() => {
-                  setOutcome(null);
-                  setError(null);
+                  setReport(null);
                   dismissDropped();
                   onClose();
                 }}
@@ -194,18 +192,21 @@ export function MoveBar({
         </section>
       ) : null}
 
-      <dialog
+      <ConfirmDialog
         ref={dialogRef}
-        className="rv-dialog"
-        aria-labelledby="move-title"
-        // Escape would hide a move that is already running.
-        onCancel={(event) => isPending && event.preventDefault()}
-      >
-        <h2 id="move-title" className="ap-display rv-heading">
-          {move
+        title={
+          move
             ? `Move ${count(move.moving.length, 'applicant')} to ${stageLabels[move.to]}?`
-            : null}
-        </h2>
+            : null
+        }
+        action={
+          isPending
+            ? 'Moving'
+            : `Move ${count(move?.moving.length ?? 0, 'applicant')}`
+        }
+        isPending={isPending}
+        onConfirm={submit}
+      >
         {move ? (
           <>
             <ul className="mt-3 wrap-anywhere">
@@ -227,27 +228,7 @@ export function MoveBar({
             </p>
           </>
         ) : null}
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            className="rv-button"
-            disabled={isPending}
-            onClick={() => dialogRef.current?.close()}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="rv-button rv-button-primary"
-            disabled={isPending}
-            onClick={submit}
-          >
-            {isPending
-              ? 'Moving'
-              : `Move ${count(move?.moving.length ?? 0, 'applicant')}`}
-          </button>
-        </div>
-      </dialog>
+      </ConfirmDialog>
     </>
   );
 }
@@ -260,9 +241,8 @@ function OutcomeText({
   stageLabels,
 }: {
   outcome: Outcome;
-  stageLabels: Record<Stage, string>;
+  stageLabels: StageLabels;
 }) {
-  const names = new Map(moving.map(({ id, name }) => [id, name]));
   return (
     <>
       <p>
@@ -270,25 +250,11 @@ function OutcomeText({
           ? 'No applicants were moved.'
           : `${count(moved.length, 'applicant')} moved to ${stageLabels[to]}.`}
       </p>
-      {skipped.length > 0 ? (
-        <p className="wrap-anywhere">
-          Not moved:{' '}
-          {skipped.map(({ applicationId, reason }, index) => (
-            <span key={applicationId}>
-              {index > 0 ? ', ' : null}
-              <Link
-                href={`/review/${applicationId}`}
-                prefetch={false}
-                className="ap-link"
-              >
-                {names.get(applicationId)}
-              </Link>{' '}
-              ({SKIPPED[reason]})
-            </span>
-          ))}
-          .
-        </p>
-      ) : null}
+      <SkippedApplicants
+        label="Not moved"
+        skipped={skipped}
+        applicants={moving}
+      />
     </>
   );
 }

@@ -6,6 +6,7 @@ import { cycleState } from '@/lib/portal/form/cycle-state';
 import { loadPortal } from '@/lib/portal/form/load';
 import { hasUnsubmittedChanges, progressOf } from '@/lib/portal/form/progress';
 import { count, pacificMoment } from '@/lib/portal/format';
+import { UNDECIDED_STAGES } from '@/lib/portal/stages';
 import type {
   Answers,
   Cycle,
@@ -117,18 +118,15 @@ function StageMessage({ stage, cycle }: { stage: Stage; cycle: Cycle }) {
   );
 }
 
-/** The stages before a decision, in order. */
-const PATH: Stage[] = ['applied', 'coffeeChat', 'finalRound'];
-
 function isUndecided(stage: Stage): boolean {
-  return PATH.includes(stage);
+  return UNDECIDED_STAGES.includes(stage);
 }
 
 /** Shown only before a decision, so it never says how someone got to one. */
 function progressFor(stage: Stage, cycle: Cycle): ProgressStep[] {
-  const current = PATH.indexOf(stage);
+  const current = UNDECIDED_STAGES.indexOf(stage);
   return [
-    ...PATH.map((each, index) => ({
+    ...UNDECIDED_STAGES.map((each, index) => ({
       key: each,
       title: cycle.stages[each].label,
       state:

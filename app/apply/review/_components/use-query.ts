@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { queryToHash } from '../_lib/list';
+import { queryToHash } from '../_lib/address';
 import { replaceAddress, useSearchText } from '../_lib/search-text';
 
 const QUERY_DELAY_MS = 200;

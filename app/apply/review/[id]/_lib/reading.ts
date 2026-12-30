@@ -5,7 +5,7 @@
  */
 import type { FileInfo } from '@/lib/portal/data/shared';
 import { isEmpty } from '@/lib/portal/form/answers';
-import { factsOf } from '@/lib/portal/form/facts';
+import { factsOf, factsText } from '@/lib/portal/form/facts';
 import { parseWebUrl } from '@/lib/portal/form/web-url';
 import type { Answers, FormSection, Question } from '@/lib/portal/types';
 
@@ -72,7 +72,7 @@ export function arrangeAnswers({
 }): Reading {
   const questions = form.flatMap((section) => section.questions);
   const facts = factsOf(currentForm ?? form, answers);
-  const factsText = facts.map(({ value }) => value).join(', ');
+  const factsLine = factsText(facts);
   const factKeys = new Set(facts.map(({ key }) => key));
 
   const isContact = ({ key, type }: Question) => {
@@ -124,8 +124,8 @@ export function arrangeAnswers({
     type !== 'confirm' && isEmpty(answers[key]);
 
   return {
-    facts: factsText,
-    isInBar: name.length * NAME_LETTER + factsText.length <= MAX_BAR,
+    facts: factsLine,
+    isInBar: name.length * NAME_LETTER + factsLine.length <= MAX_BAR,
     contacts: contacts.map((question) => ({
       question,
       label: labelOf(question),

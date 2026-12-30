@@ -7,7 +7,7 @@ import {
   type Stage,
 } from '@/lib/portal/types';
 
-import { isUnscored, progressOf, roundFor, shownRound } from './queue';
+import { isUnscored, progressOf, shownRound } from './rounds';
 
 /** An applicant whom this officer has scored in these rounds. */
 const applicant = (stage: Stage, ...scored: ReviewRound[]) => ({
@@ -18,19 +18,6 @@ const applicant = (stage: Stage, ...scored: ReviewRound[]) => ({
     average: null,
     isHidden: !scored.includes(round),
   })),
-});
-
-describe('roundFor', () => {
-  it.each([
-    ['applied', 'application'],
-    ['coffeeChat', 'coffeeChat'],
-    ['finalRound', 'finalRound'],
-    ['accepted', null],
-    ['waitlisted', null],
-    ['rejected', null],
-  ] as const)('%s is reviewed in %s', (stage, round) => {
-    expect(roundFor(stage)).toBe(round);
-  });
 });
 
 describe('isUnscored', () => {

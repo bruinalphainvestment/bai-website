@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 
+import { ROUND_LABELS } from '@/lib/portal/stages';
+
 import { onSignOut } from '../../_lib/sign-out';
-import { ROUND_LABELS } from '../_lib/list';
 import {
   forgetDrafts,
   restoreDrafts,

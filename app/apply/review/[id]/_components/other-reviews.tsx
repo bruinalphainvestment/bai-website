@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { count, formatAverage } from '@/lib/portal/format';
 import type { ReviewRound } from '@/lib/portal/types';
 
-import { queryToHash } from '../../_lib/list';
+import { queryToHash } from '../../_lib/address';
 import type { OtherReview, RoundReviews } from '../../_lib/load';
 import { useSearchText } from '../../_lib/search-text';
 

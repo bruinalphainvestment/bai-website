@@ -3,11 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import {
-  parseFilters,
-  selectItems,
-  type Filters,
-} from '@/app/apply/review/_lib/list';
+import { parseFilters, type Filters } from '@/app/apply/review/_lib/address';
+import { selectItems } from '@/app/apply/review/_lib/list';
 import { loadList } from '@/app/apply/review/_lib/load';
 
 import type { OfficerViewer } from '../access';
@@ -22,7 +19,7 @@ import {
   useTestDb,
 } from '../db/testing';
 
-import type { Cycle, Viewer } from '../types';
+import type { Cycle, Stage, Viewer } from '../types';
 import { getApplication, listApplications, listFacts } from './applicants';
 import { getMine, getOrCreateDraft, saveDraft, submit } from './applications';
 import { exportApplications } from './export';
@@ -95,6 +92,12 @@ async function emailsOf(applicationId: string) {
     .where(eq(portalEmail.applicationId, applicationId));
 }
 
+const stageOf = async (id: string) => (await getApplication(admin, id))?.stage;
+
+/** `setStage` by an officer who has just opened the page. */
+const moveTo = async (viewer: Viewer, id: string, to: Stage) =>
+  setStage(viewer, id, to, (await stageOf(id)) ?? 'applied');
+
 /** What `setStage` says about an application the officer may not move. */
 const isMissing = { ok: false, reason: 'missing' };
 
@@ -117,7 +120,7 @@ describe('reading', () => {
 
     expect(await listApplications(admin, cycle.id)).toEqual([]);
     expect(await getApplication(admin, id)).toBeNull();
-    expect(await setStage(admin, id, 'accepted')).toEqual(isMissing);
+    expect(await moveTo(admin, id, 'accepted')).toEqual(isMissing);
     expect(
       await saveReview(
         admin,
@@ -203,7 +206,7 @@ describe('reading', () => {
     expect(await ids({ unscored: true })).toEqual([ann.id]);
     expect(await ids({}, '0%')).toEqual([ann.id]);
     expect(await ids({}, '%')).toEqual([ann.id]);
-    await setStage(reviewer, bob.id, 'coffeeChat');
+    await moveTo(reviewer, bob.id, 'coffeeChat');
     expect(await ids({ stage: 'coffeeChat' })).toEqual([bob.id]);
     expect(await ids({ sort: 'name' })).toEqual([ann.id, bob.id]);
     // His next round has no score yet.
@@ -262,7 +265,7 @@ describe('reading', () => {
     expect(
       await saveReview(admin, fromOnePage({ ...review, score: 6 })),
     ).toEqual({ ok: false, reason: 'invalid' });
-    expect(await setStage(admin, id, 'nope' as 'applied')).toEqual(isMissing);
+    expect(await moveTo(admin, id, 'nope' as 'applied')).toEqual(isMissing);
   });
 });
 
@@ -274,7 +277,7 @@ describe('roles', () => {
     const attempts = [
       listApplications(applicant, cycle.id),
       getApplication(applicant, id),
-      setStage(applicant, id, 'accepted'),
+      setStage(applicant, id, 'accepted', 'applied'),
       setStages(
         applicant,
         cycle.id,
@@ -294,7 +297,7 @@ describe('roles', () => {
   it('lets only admins release and retry emails', async () => {
     const cycle = makeCycle();
     const { id } = await submitted(cycle);
-    await setStage(reviewer, id, 'accepted');
+    await moveTo(reviewer, id, 'accepted');
     await expect(
       releaseStages(reviewer, cycle, [
         { applicationId: id, stage: 'accepted' },
@@ -306,7 +309,6 @@ describe('roles', () => {
   });
 });
 
-const stageOf = async (id: string) => (await getApplication(admin, id))?.stage;
 const movesOf = async (id: string) =>
   ((await getApplication(admin, id))?.events ?? [])
     .filter(({ type }) => type === 'stage')
@@ -338,9 +340,10 @@ it('moves an applicant only from the stage the officer saw', async () => {
 describe('moving several applicants', () => {
   it('moves them as one move each would, and tells no applicant', async () => {
     const cycle = makeCycle();
-    const ann = await submitted(cycle, 'Ann');
     const bob = await submitted(cycle, 'Bob');
-    await setStage(admin, bob.id, 'coffeeChat');
+    await moveTo(admin, bob.id, 'coffeeChat');
+    // After Bob, so that his two moves don't share a millisecond.
+    const ann = await submitted(cycle, 'Ann');
     const mail = stubMail(accepted);
 
     expect(
@@ -381,9 +384,9 @@ describe('moving several applicants', () => {
       (await getOrCreateDraft(await makeViewer(db), cycle))?.id ?? '';
     const elsewhere = await submitted(makeCycle());
     const changed = await submitted(cycle);
-    await setStage(admin, changed.id, 'rejected');
+    await moveTo(admin, changed.id, 'rejected');
     const already = await submitted(cycle);
-    await setStage(admin, already.id, 'coffeeChat');
+    await moveTo(admin, already.id, 'coffeeChat');
 
     const ids = [
       ownId,
@@ -426,7 +429,7 @@ describe('releasing', () => {
   it('shows the stage once and sends one email for a double release', async () => {
     const cycle = makeCycle();
     const { applicant, id } = await submitted(cycle, '<b>Ann</b>');
-    await setStage(reviewer, id, 'rejected');
+    await moveTo(reviewer, id, 'rejected');
     const mail = stubMail(accepted);
 
     const item = { applicationId: id, stage: 'rejected' } as const;
@@ -458,8 +461,8 @@ describe('releasing', () => {
     const cycle = makeCycle();
     const moved = await submitted(cycle);
     const elsewhere = await submitted(makeCycle());
-    await setStage(admin, moved.id, 'accepted');
-    await setStage(reviewer, moved.id, 'rejected');
+    await moveTo(admin, moved.id, 'accepted');
+    await moveTo(reviewer, moved.id, 'rejected');
     expect(
       await releaseStages(admin, cycle, [
         { applicationId: moved.id, stage: 'accepted' },
@@ -499,7 +502,7 @@ describe('releasing', () => {
     async (status, respond) => {
       const cycle = makeCycle();
       const { applicant, id } = await submitted(cycle);
-      await setStage(admin, id, 'coffeeChat');
+      await moveTo(admin, id, 'coffeeChat');
       stubMail(respond);
       const item = { applicationId: id, stage: 'coffeeChat' } as const;
       expect((await releaseStages(admin, cycle, [item])).released).toEqual([
@@ -559,7 +562,7 @@ describe('undelivered emails', () => {
     const ids: string[] = [];
     for (let index = 0; index < count; index++) {
       const { id } = await submitted(cycle);
-      await setStage(admin, id, 'coffeeChat');
+      await moveTo(admin, id, 'coffeeChat');
       ids.push(id);
     }
     const mail = stubMail(respond);
@@ -584,7 +587,7 @@ describe('undelivered emails', () => {
     const cycle = makeCycle();
     const { id } = await submitted(cycle);
     expect(await statuses(cycle)).toEqual([null]);
-    await setStage(admin, id, 'coffeeChat');
+    await moveTo(admin, id, 'coffeeChat');
     expect(await statuses(cycle)).toEqual([null]);
     stubMail(refused);
     await releaseStages(admin, cycle, [
@@ -594,7 +597,7 @@ describe('undelivered emails', () => {
     expect((await getApplication(admin, id))?.updateEmail?.status).toBe(
       'failed',
     );
-    await setStage(admin, id, 'finalRound');
+    await moveTo(admin, id, 'finalRound');
     stubMail(accepted);
     await releaseStages(admin, cycle, [
       { applicationId: id, stage: 'finalRound' },
@@ -608,11 +611,11 @@ describe('undelivered emails', () => {
     const { cycle, ids } = await release(1, accepted);
     const id = ids[0] ?? '';
     const mail = stubMail(accepted);
-    await setStage(admin, id, 'rejected');
+    await moveTo(admin, id, 'rejected');
     await releaseStages(admin, cycle, [
       { applicationId: id, stage: 'rejected' },
     ]);
-    await setStage(admin, id, 'coffeeChat');
+    await moveTo(admin, id, 'coffeeChat');
     await releaseStages(admin, cycle, [
       { applicationId: id, stage: 'coffeeChat' },
     ]);
@@ -783,11 +786,11 @@ describe('undelivered emails', () => {
     expect(await resendUndelivered(admin, cycle)).toEqual({ requeued: 1 });
     expect(await statuses(cycle)).toEqual(['queued']);
     await waitLong();
-    await setStage(admin, id, 'rejected');
+    await moveTo(admin, id, 'rejected');
     await releaseStages(admin, cycle, [
       { applicationId: id, stage: 'rejected' },
     ]);
-    await setStage(admin, id, 'coffeeChat');
+    await moveTo(admin, id, 'coffeeChat');
     await releaseStages(admin, cycle, [
       { applicationId: id, stage: 'coffeeChat' },
     ]);
@@ -822,7 +825,7 @@ describe('undelivered emails', () => {
       const items = [];
       for (let index = 0; index < count; index++) {
         const { id } = await submitted(cycle);
-        await setStage(admin, id, 'accepted');
+        await moveTo(admin, id, 'accepted');
         items.push({ applicationId: id, stage: 'accepted' } as const);
       }
       let queries = 0;
@@ -869,12 +872,12 @@ describe('an officer who also applied', () => {
     const other = await submitted(cycle, 'Someone Else');
 
     // Another admin moves and releases it; the email fails.
-    await setStage(admin, id, 'accepted');
+    await moveTo(admin, id, 'accepted');
     stubMail(() => new Response(null, { status: 400 }));
     await releaseStages(admin, cycle, [
       { applicationId: id, stage: 'accepted' },
     ]);
-    await setStage(admin, id, 'rejected');
+    await moveTo(admin, id, 'rejected');
     const email = (await emailsOf(id)).find(({ kind }) => kind !== 'received');
     expect(email?.status).toBe('failed');
     const before = await getApplication(admin, id);
@@ -894,7 +897,7 @@ describe('an officer who also applied', () => {
       ok: false,
       reason: 'missing',
     });
-    expect(await setStage(own, id, 'accepted')).toEqual(isMissing);
+    expect(await moveTo(own, id, 'accepted')).toEqual(isMissing);
     expect(
       await releaseStages(own, cycle, [
         { applicationId: id, stage: 'rejected' },
@@ -923,7 +926,7 @@ describe('an officer who also applied', () => {
 describe('the history of an application', () => {
   it('stays short however often someone submits, and keeps what officers did', async () => {
     const { applicant, id } = await submitted(makeCycle());
-    await setStage(admin, id, 'coffeeChat');
+    await moveTo(admin, id, 'coffeeChat');
     await db.insert(portalEvent).values(
       Array.from({ length: 3000 }, (_, index) => ({
         applicationId: id,
@@ -984,7 +987,7 @@ describe('export', () => {
   it('names both stages in the club’s words', async () => {
     const cycle = makeCycle();
     const { id } = await submitted(cycle);
-    await setStage(admin, id, 'finalRound');
+    await moveTo(admin, id, 'finalRound');
     const csv = () => exportApplications(reviewer, cycle.id);
     // The cycle is gone from Sanity.
     expect(await csv()).toContain('"Interview","Applied"');

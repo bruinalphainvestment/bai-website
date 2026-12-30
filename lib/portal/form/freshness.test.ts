@@ -142,7 +142,7 @@ describe('emails', () => {
     const { id, write } = await apply(await makeViewer(db));
     await postSubmit(post('/form/submit', write(0, 'a')));
     const admin = await makeViewer(db, 'admin');
-    await setStage(admin, id, 'coffeeChat');
+    await setStage(admin, id, 'coffeeChat', 'applied');
     access.viewer = admin;
 
     const subjects: string[] = [];

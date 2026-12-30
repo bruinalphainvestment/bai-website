@@ -1,25 +1,20 @@
 'use client';
 
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
-import Link, { useLinkStatus } from 'next/link';
+import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
-import { queryToHash } from '../../_lib/list';
+import { useShortcuts } from '../../_components/use-shortcuts';
+import { queryToHash } from '../../_lib/address';
 import { freezeOrder, getOrder } from '../../_lib/list-order';
 import { readSearchText } from '../../_lib/search-text';
-import { isShortcut } from '../../_lib/shortcuts';
+import { focusNameOnArrival, takeNameFocus } from '../_lib/arrival';
+import { LeavingIcon } from './leaving-icon';
 import { ShortcutsHelp } from './shortcuts-help';
 import { useListOrder, type ListPlace } from './use-list-order';
 
 /** Letters of a name that fit in two lines on the smallest phone. */
 const TWO_LINES = 24;
-
-let shouldFocusName = false;
-
-/** For a link to another applicant, so the page it opens can say whose it is. */
-export function focusNameOnArrival(): void {
-  shouldFocusName = true;
-}
 
 /** The name, the way back, and the neighbors in the list the officer came from. */
 export function ApplicantBar({
@@ -49,21 +44,13 @@ export function ApplicantBar({
   }, [id, order, filters, round]);
 
   useEffect(() => {
-    if (!shouldFocusName) return;
-    shouldFocusName = false;
-    nameRef.current?.focus({ preventScroll: true });
+    if (takeNameFocus()) nameRef.current?.focus({ preventScroll: true });
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const link = { j: nextRef, k: previousRef }[event.key];
-      if (!link || !isShortcut(event)) return;
-      event.preventDefault();
-      link.current?.click();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useShortcuts({
+    j: () => nextRef.current?.click(),
+    k: () => previousRef.current?.click(),
+  });
 
   return (
     <div className="rv-bar" data-long={name.length > TWO_LINES || undefined}>
@@ -157,10 +144,4 @@ function Neighbor({
       {children}
     </span>
   );
-}
-
-/** Fades what is in a link while its page loads, so a click never feels lost. */
-export function LeavingIcon({ children }: { children: React.ReactNode }) {
-  const { pending } = useLinkStatus();
-  return <span className={pending ? 'opacity-40' : undefined}>{children}</span>;
 }

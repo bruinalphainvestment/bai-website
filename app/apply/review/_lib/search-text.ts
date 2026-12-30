@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { queryFromHash } from './list';
+import { queryFromHash } from './address';
 
 /**
  * The name or email an officer searches for. It is personal, so it is in the

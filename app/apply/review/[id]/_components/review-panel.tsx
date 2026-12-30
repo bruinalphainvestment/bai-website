@@ -1,23 +1,25 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
-import { MAX_NOTES, REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
+import { ROUND_LABELS } from '@/lib/portal/stages';
+import { MAX_NOTES, type ReviewRound } from '@/lib/portal/types';
 
-import { useAttention, useUnsaved } from '../../_components/use-unsaved';
-import { ROUND_LABELS } from '../../_lib/list';
+import { useShortcuts } from '../../_components/use-shortcuts';
 import type { RoundReviews } from '../../_lib/load';
 import {
   acknowledgeMerge,
   flush,
-  hasUnsaved,
   type ReviewEntry,
   type ReviewTarget,
 } from '../../_lib/review-store';
-import { isLeaving, isShortcut } from '../../_lib/shortcuts';
-import { NextUnscored, type Queue } from './next-unscored';
+import { isLeaving } from '../../_lib/shortcuts';
+import { NextUnscored } from './next-unscored';
+import { NotesField } from './notes-field';
 import { OtherReviews } from './other-reviews';
+import { RoundSwitch } from './round-switch';
+import { useFreshReviews } from './use-fresh-reviews';
+import type { Queue } from './use-queue';
 import { useReview } from './use-review';
 
 const SCORES = [1, 2, 3, 4, 5];
@@ -44,64 +46,27 @@ export function ReviewPanel({
   const { mine } = reviews;
   const { userId, applicationId, round } = target;
   const { entry, change } = useReview(target, mine);
-  const router = useRouter();
+  useFreshReviews(entry.score, mine?.score ?? null);
 
   useEffect(
     () => () => flush({ userId, applicationId, round }),
     [userId, applicationId, round],
   );
 
-  // Saving a score is what lets this officer see the others, which only the
-  // server can send.
-  const isUnsaved = useUnsaved();
-  const attention = useAttention(userId);
-  const isBehind = !isUnsaved && entry.score !== (mine?.score ?? null);
-  useEffect(() => {
-    if (isBehind) router.refresh();
-  }, [isBehind, router]);
-
-  // Notes typed on a phone show up on the laptop when the officer returns to it.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible' && !hasUnsaved()) {
-        router.refresh();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [router]);
-
   const nextRef = useRef<HTMLAnchorElement>(null);
   const scoresRef = useRef<HTMLFieldSetElement>(null);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const score = Number(event.key);
-      const isNext = event.key === 'n';
-      if ((!isNext && !SCORES.includes(score)) || !isShortcut(event)) return;
-      const canScore =
-        hasScoreKeys || scoresRef.current?.contains(document.activeElement);
-      if (!isNext && !canScore) return;
-      event.preventDefault();
-      if (isNext) nextRef.current?.click();
-      else if (!isLeaving()) change({ score });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [change, hasScoreKeys]);
-
-  // A second version is added under the officer's own while they may be typing.
-  const notesRef = useRef<HTMLTextAreaElement>(null);
-  const caretRef = useRef<[number, number]>([0, 0]);
-  const keepCaret = ({ currentTarget }: React.SyntheticEvent) => {
-    const { selectionStart, selectionEnd } =
-      currentTarget as HTMLTextAreaElement;
-    caretRef.current = [selectionStart, selectionEnd];
+  const scoreByKey = (score: number) => {
+    const canScore =
+      hasScoreKeys || scoresRef.current?.contains(document.activeElement);
+    if (!canScore) return false;
+    if (!isLeaving()) change({ score });
   };
-  useLayoutEffect(() => {
-    if (entry.isMerged && document.activeElement === notesRef.current) {
-      notesRef.current?.setSelectionRange(...caretRef.current);
-    }
-  }, [entry.isMerged]);
+  useShortcuts({
+    n: () => nextRef.current?.click(),
+    ...Object.fromEntries(
+      SCORES.map((score) => [score, () => scoreByKey(score)]),
+    ),
+  });
 
   return (
     <section aria-labelledby="your-review" className="rv-review">
@@ -109,31 +74,7 @@ export function ReviewPanel({
         <h2 id="your-review" className="ap-display rv-heading">
           Your review
         </h2>
-        <div role="group" aria-label="Round" className="rv-rounds mt-1">
-          {REVIEW_ROUNDS.map((one) => {
-            const kind = attention.find(
-              (other) =>
-                other.target.applicationId === applicationId &&
-                other.target.round === one,
-            )?.kind;
-            return (
-              <button
-                key={one}
-                type="button"
-                aria-pressed={one === round}
-                data-attention={kind}
-                onClick={() => onRoundChange(one)}
-              >
-                {ROUND_LABELS[one]}
-                {kind ? (
-                  <span className="sr-only">
-                    {kind === 'unsaved' ? ', not saved' : ', needs attention'}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+        <RoundSwitch target={target} onChange={onRoundChange} />
       </div>
 
       {/* Under the thumb on a phone, whatever else is on the screen. */}
@@ -172,41 +113,13 @@ export function ReviewPanel({
             onChoose={(score) => change({ score })}
           />
         ) : null}
-        <label htmlFor="review-notes" className="rv-label mt-4">
-          Notes
-        </label>
-        <textarea
-          ref={notesRef}
-          id="review-notes"
-          className="rv-input"
-          maxLength={MAX_NOTES}
-          value={entry.notes}
-          onChange={(event) => {
-            keepCaret(event);
-            change({ notes: event.target.value });
-          }}
-          onSelect={keepCaret}
+        <NotesField
+          notes={entry.notes}
+          isMerged={entry.isMerged}
+          onChange={(notes) => change({ notes })}
           onBlur={() => flush(target)}
+          onDismiss={() => acknowledgeMerge(target)}
         />
-        {entry.isMerged ? (
-          <div role="alert" className="rv-notice rv-small mt-2">
-            <p>
-              These notes were also changed in another tab or device. Combine
-              the two versions above.
-            </p>
-            <button
-              type="button"
-              className="rv-link"
-              onClick={() => {
-                acknowledgeMerge(target);
-                // The button goes away, and would take the focus along.
-                notesRef.current?.focus();
-              }}
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
         <div className="flex items-start justify-between gap-4">
           <SaveStatus entry={entry} onRetry={() => flush(target)} />
           {entry.score !== null ? (

@@ -5,22 +5,25 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useRef } from 'react';
 
 import { count } from '@/lib/portal/format';
-import type { Stage } from '@/lib/portal/types';
+import type { StageLabels } from '@/lib/portal/stages';
 
 import {
-  countStages,
+  EVERYONE,
   filtersToSearch,
-  nextUnscored,
   parseFilters,
   queryToHash,
-  selectItems,
   SORTS,
   type Filters,
-  type ListItem,
   type Sort,
+} from '../_lib/address';
+import {
+  countStages,
+  nextUnscored,
+  selectItems,
+  type ListItem,
 } from '../_lib/list';
-import { progressOf, shownRound } from '../_lib/queue';
 import { getStoredScores } from '../_lib/review-store';
+import { progressOf, shownRound } from '../_lib/rounds';
 import { replaceAddress } from '../_lib/search-text';
 import { ApplicantTable } from './applicant-table';
 import { ListHeader } from './list-header';
@@ -54,7 +57,7 @@ export function ApplicantList({
 }: {
   title: string;
   items: ListItem[];
-  stageLabels: Record<Stage, string>;
+  stageLabels: StageLabels;
   userId: string;
   isAdmin: boolean;
   /** The officer applied too, and their application is not among `items`. */
@@ -83,7 +86,7 @@ export function ApplicantList({
   const { all, shown, counts, next } = useMemo(() => {
     const current = parseFilters(new URLSearchParams(search));
     return {
-      all: selectItems(items, { ...current, stage: null, unscored: false }),
+      all: selectItems(items, { ...current, ...EVERYONE }),
       shown: selectItems(items, current, query),
       counts: countStages(items, current, query),
       next: nextUnscored(items, current, query),
@@ -175,7 +178,7 @@ export function ApplicantList({
             type="button"
             className="rv-link"
             onClick={() => {
-              change({ stage: null, unscored: false });
+              change(EVERYONE);
               setQuery('');
             }}
           >

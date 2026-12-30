@@ -3,65 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { recordOf } from '@/lib/portal/record';
 import { REVIEW_ROUNDS, type Stage } from '@/lib/portal/types';
 
-import {
-  filtersToSearch,
-  nextUnscored,
-  parseFilters,
-  queryFromHash,
-  queryToHash,
-  queueHref,
-  selectItems,
-  type ListItem,
-} from './list';
-
-it.each(['Ann Lee', 'ann+test@g.ucla.edu', 'A&B #1 = 100%', 'Zoë 李'])(
-  'keeps %j whole in the part of an address that is not sent',
-  (query) => {
-    const address = new URL(
-      `https://apply.example.com/review?sort=name${queryToHash(query)}`,
-    );
-    expect(address.search).toBe('?sort=name');
-    expect(queryFromHash(address.hash)).toBe(query);
-    // As Next writes it for a page it has cached.
-    expect(queryFromHash(address.hash + address.hash)).toBe(query);
-  },
-);
-
-it('has no hash without a search, and no search in an unrelated hash', () => {
-  expect(queryToHash('  ')).toBe('');
-  expect(queryFromHash('')).toBe('');
-  expect(queryFromHash('#main-content')).toBe('');
-});
-
-it('drops a searched name from an old address', () => {
-  const filters = parseFilters(new URLSearchParams('q=ann&stage=applied'));
-  expect(filtersToSearch(filters)).toBe('?stage=applied');
-});
-
-it.each([
-  ['sort=application', '?sort=average'],
-  ['sort=coffeeChat', '?sort=average'],
-  ['sort=nonsense', ''],
-  ['todo=finalRound&sort=name', '?unscored=1&sort=name'],
-  ['unscored=1&sort=myScore', '?unscored=1&sort=myScore'],
-])('reads the address %s', (address, search) => {
-  expect(filtersToSearch(parseFilters(new URLSearchParams(address)))).toBe(
-    search,
-  );
-});
-
-it('names the round in the address of the next applicant', () => {
-  expect(queueHref('id', 'application', '')).toBe(
-    '/review/id?round=application',
-  );
-  const search = `?stage=applied${queryToHash('A&B #1')}`;
-  const address = new URL(
-    queueHref('id', 'coffeeChat', search),
-    'https://apply.example.com',
-  );
-  expect(address.search).toBe('?stage=applied&round=coffeeChat');
-  expect(queryFromHash(address.hash)).toBe('A&B #1');
-});
+import { parseFilters } from './address';
+import { nextUnscored, selectItems, type ListItem } from './list';
 
 /** In the round of their stage: `mine` is this officer's score, if any. */
 function applicant(

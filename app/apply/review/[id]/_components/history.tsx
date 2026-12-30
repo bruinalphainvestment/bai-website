@@ -1,10 +1,9 @@
 import { formatDayAndTime } from '@/lib/portal/format';
-import type { Stage } from '@/lib/portal/types';
+import { ROUND_LABELS, type StageLabels } from '@/lib/portal/stages';
 
 import type { HistoryEntry } from '../../_lib/history';
-import { ROUND_LABELS } from '../../_lib/list';
 
-function describe(entry: HistoryEntry, labels: Record<Stage, string>): string {
+function describe(entry: HistoryEntry, labels: StageLabels): string {
   switch (entry.type) {
     case 'submit':
       return 'Application submitted';
@@ -26,7 +25,7 @@ export function History({
   labels,
 }: {
   entries: HistoryEntry[];
-  labels: Record<Stage, string>;
+  labels: StageLabels;
 }) {
   return (
     <section aria-labelledby="history-heading" className="mt-4">

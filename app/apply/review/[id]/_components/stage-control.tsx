@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 
 import { formatDayAndTime } from '@/lib/portal/format';
+import type { StageLabels } from '@/lib/portal/stages';
 import { STAGES, type Stage } from '@/lib/portal/types';
 
 import { setStageAction } from '../../actions';
@@ -23,7 +24,7 @@ export function StageControl({
   stage: Stage;
   releasedStage: Stage | null;
   releasedAt: string | null;
-  labels: Record<Stage, string>;
+  labels: StageLabels;
   isAdmin: boolean;
   /** Only the current cycle can be released. */
   isCurrentCycle: boolean;

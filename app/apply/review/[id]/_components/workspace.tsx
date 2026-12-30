@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
 import { useRefreshFor } from '../../_components/use-refresh-for';
-import { queryToHash } from '../../_lib/list';
+import { queryToHash } from '../../_lib/address';
 import type { RoundReviews } from '../../_lib/load';
 import {
   findMissedSave,
@@ -16,10 +16,10 @@ import {
 import { readSearchText, replaceAddress } from '../../_lib/search-text';
 import { watchLeaving } from '../../_lib/shortcuts';
 import { onShowRound } from '../../_lib/show-round';
-import type { UnscoredIds } from '../_lib/progress';
-import { useQueue } from './next-unscored';
+import type { UnscoredIds } from '../_lib/queue';
 import { ReviewPanel } from './review-panel';
 import type { ListPlace } from './use-list-order';
+import { useQueue } from './use-queue';
 import { useResumePane } from './use-resume-pane';
 import { useReview } from './use-review';
 
