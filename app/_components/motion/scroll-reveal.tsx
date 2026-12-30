@@ -6,7 +6,9 @@ import { motion, useReducedMotion, useInView, animate, type UseInViewOptions } f
 const easeOutQuart = [0.165, 0.84, 0.44, 1] as const;
 const defaultDuration = 0.6;
 const defaultStagger = 0.08;
-const viewportSettings: UseInViewOptions = { once: true, margin: '-80px' };
+// Inset top and bottom only: a side inset hides narrow elements near the page
+// edge, so the first homepage stat never counted up on laptop widths.
+const viewportSettings: UseInViewOptions = { once: true, margin: '-80px 0px' };
 
 type Tag = 'div' | 'section' | 'ul' | 'li' | 'span' | 'article';
 
