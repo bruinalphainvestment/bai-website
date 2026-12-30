@@ -60,6 +60,12 @@ export function blobToken(): string | null {
   return read('BLOB_READ_WRITE_TOKEN');
 }
 
+/** Uploads for everyone in a month, when the Vercel plan allows more. Null for the usual number. */
+export function uploadLimitOverride(): number | null {
+  const limit = Number(read('PORTAL_MAX_UPLOADS_PER_MONTH') ?? NaN);
+  return Number.isInteger(limit) && limit > 0 ? limit : null;
+}
+
 /** Origin of the portal, without a trailing slash. */
 export function portalUrl(): string {
   const configured = read('PORTAL_URL');

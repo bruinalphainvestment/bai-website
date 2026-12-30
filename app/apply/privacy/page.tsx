@@ -17,8 +17,8 @@ const sectionsFor = (contactEmail: string): Section[] => [
     body: (
       <ul className="list-disc space-y-2 pl-5">
         <li>
-          Your name, email address and profile photo, which Google gives us when
-          you sign in. We never see your Google password.
+          Your name, email address, profile photo and Google account ID, which
+          Google gives us when you sign in. We never see your Google password.
         </li>
         <li>
           Your application: your answers and the files you upload, such as your

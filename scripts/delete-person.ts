@@ -8,8 +8,12 @@
  */
 import { parseArgs } from 'node:util';
 
-import { deletePerson, type PersonCounts } from '../lib/portal/data/person';
-import { blobToken, databaseHost, usesPglite } from '../lib/portal/env';
+import {
+  deletePerson,
+  missingSettings,
+  type PersonCounts,
+} from '../lib/portal/data/person';
+import { databaseHost } from '../lib/portal/env';
 
 const LABELS: Record<keyof PersonCounts, string> = {
   applications: 'Applications',
@@ -19,7 +23,8 @@ const LABELS: Record<keyof PersonCounts, string> = {
   emails: 'Email records',
   sessions: 'Sessions',
   accounts: 'Sign-in accounts',
-  reviewsOfOthers: 'Reviews they wrote about others (kept)',
+  reviewsOfOthers: 'Reviews they wrote about others (kept without their name)',
+  officerEntries: 'Other officer records (kept without their name)',
 };
 
 const REFUSALS = {
@@ -43,14 +48,22 @@ async function main(): Promise<number> {
     return 1;
   }
   console.log(`Database: ${databaseHost()}`);
-  // On someone's own machine the store would otherwise be a local folder, and
-  // the real files would stay behind.
-  if (!usesPglite() && !blobToken()) {
-    console.error('BLOB_READ_WRITE_TOKEN is not set. Nothing was deleted.');
+  const missing = missingSettings();
+  if (missing.length > 0) {
+    console.error(`Not set: ${missing.join(', ')}. Nothing was deleted.`);
     return 1;
   }
 
-  const result = await deletePerson(email, { confirm });
+  const result = await deletePerson(email, {
+    confirm,
+    announce: (pathnames) => {
+      if (pathnames.length === 0) return;
+      console.log(
+        'Keep this list until it says "Deleted." below. If it never does, delete these files by hand in Vercel > Storage > Blob:',
+      );
+      for (const pathname of pathnames) console.log(`  ${pathname}`);
+    },
+  });
   if (!result.ok) {
     console.error(`${REFUSALS[result.reason]} Nothing was deleted.`);
     return 1;

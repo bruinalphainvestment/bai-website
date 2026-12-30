@@ -192,18 +192,28 @@ export const portalFile = pgTable(
 );
 
 /**
- * One row per file sent to the store, kept or not, for the limits in
- * data/files.ts. Rows go once they are too old to count. When a person is
- * deleted theirs stay without the name, because the store counted them too.
+ * One row each time a file goes to or comes from the store, for the limits in
+ * data/usage.ts. When a person is deleted theirs stay without the name, because
+ * the store counted them too.
  */
-export const portalUpload = pgTable(
-  'portal_upload',
+export const portalTransfer = pgTable(
+  'portal_transfer',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').$type<'upload' | 'download'>().notNull(),
     userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    size: integer('size').notNull(),
+    /**
+     * Of an upload, for as long as the file may be in the store. It is the only
+     * trace of one that got no `portal_file` row, or has lost it.
+     */
+    pathname: text('pathname'),
     createdAt: createdAt(),
   },
-  (t) => [index('portal_upload_created_idx').on(t.createdAt)],
+  (t) => [
+    index('portal_transfer_created_idx').on(t.createdAt),
+    check('portal_transfer_kind_check', oneOf(t.kind, ['upload', 'download'])),
+  ],
 );
 
 export const portalReview = pgTable(

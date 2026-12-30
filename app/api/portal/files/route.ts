@@ -7,8 +7,8 @@ import { MAX_UPLOAD_BYTES } from '@/lib/portal/types';
 
 type Refusal = Exclude<
   Extract<UploadResult, { ok: false }>['reason'],
-  // It names the club's address, which officers can change.
-  'full'
+  // These name the club's address, which officers can change.
+  'quota' | 'full'
 >;
 
 const TOO_LARGE = 'That file is over 4 MB. Upload a smaller one.';
@@ -17,10 +17,6 @@ const REFUSALS: Record<Refusal, [status: number, message: string]> = {
   question: [400, 'This question does not take a file. Reload the page.'],
   size: [413, TOO_LARGE],
   type: [415, 'Upload a PDF or a Word (.docx) file.'],
-  quota: [
-    409,
-    'You’ve reached the limit for uploads. Try again tomorrow, or email us for help.',
-  ],
 };
 
 /**
@@ -62,12 +58,13 @@ export async function POST(request: Request): Promise<Response> {
   });
   if (!result.ok) {
     const { reason } = result;
-    if (reason !== 'full') return jsonError(...REFUSALS[reason]);
-    const contactEmail = await loadContactEmail();
-    return jsonError(
-      503,
-      `We can’t take uploads right now. Email us at ${contactEmail} and we’ll help.`,
-    );
+    if (reason !== 'quota' && reason !== 'full') {
+      return jsonError(...REFUSALS[reason]);
+    }
+    const help = `Email us at ${await loadContactEmail()} and we’ll help.`;
+    return reason === 'quota'
+      ? jsonError(409, `You’ve reached the limit for uploads. ${help}`)
+      : jsonError(503, `We can’t take uploads right now. ${help}`);
   }
   return Response.json(
     { file: result.file },

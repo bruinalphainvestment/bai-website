@@ -42,17 +42,24 @@ Never put an applicant's data or an officer's email in Sanity, in this repo (it 
 8. An officer can't see, score, move, release or export their **own** application. To them it looks like it doesn't exist, though they still have `/status` like any applicant.
 9. A database error is thrown on without the query's values (`lib/portal/db/safe.ts`), because Next prints what nobody catches. Reach the database only through `getDb()`.
 10. Every write from an open page names the account the page was made for, and is refused when someone else has signed in since. Sessions keep no IP address or browser.
-11. An upload is counted before it is sent to Blob (`portal_upload`), and refused once a limit is reached: see below.
+11. Every upload to Blob and every read from it is counted first (`portal_transfer`), and refused once a limit is reached: see below. An upload's row keeps the file's pathname until Blob confirms that the file is gone, so none is lost track of.
 12. Submitting what officers already have, with the same form, is a success that writes nothing and adds nothing to the history.
 
 ## Limits of the free plans
 
-| Service             | What it allows                  | What the portal does                                                                                                                                                                                                                                                                          |
-| :------------------ | :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vercel Blob (Hobby) | 1 GB, and 2,000 uploads a month | Going over locks the store for 30 days, and then officers can't open resumes. So uploads stop at 900 MB or 1,800 in 31 days, and applicants are asked to email the club. One person gets 30 uploads in 24 hours and 20 stored files. The numbers are at the top of `lib/portal/data/files.ts` |
-| Sanity (free)       | 250,000 uncached reads a month  | Saves, uploads and submits on one server share one fresh read of the cycle for 15 seconds, so a change to dates or questions can take that long to count                                                                                                                                      |
+| Service             | What it allows                                                   | What the portal does                                                                                                                                     |
+| :------------------ | :--------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel Blob (Hobby) | 1 GB stored. A month: 2,000 uploads, 10,000 reads and 10 GB read | Going over any of them locks the store for 30 days, and then officers can't open resumes. The portal stops first: see below                              |
+| Sanity (free)       | 250,000 uncached reads a month                                   | Saves, uploads and submits on one server share one fresh read of the cycle for 15 seconds, so a change to dates or questions can take that long to count |
 
-When uploads are refused for everyone, the Vercel log says `[portal] uploads are refused`, with the limit that was reached.
+The limits for Blob are at the top of `lib/portal/data/usage.ts`. A month is the last 31 days.
+
+|         | One person                                          | Everyone together                                                                                                                          |
+| :------ | :-------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
+| Uploads | 30 in 24 hours, 40 a month, 20 stored files         | 1,800 a month and 900 MB stored. On a paid plan, `PORTAL_MAX_UPLOADS_PER_MONTH` (optional) replaces the 1,800 without a change to the code |
+| Reads   | 30 in 24 hours for an applicant, 500 for an officer | Applicants are stopped at 7,000 or 7 GB a month. Officers aren't, so they keep the rest                                                    |
+
+A file that the owner's browser still has is not read from Blob again: the route checks access, then answers 304 by ETag. `storageNotice(viewer)` tells officers when 70% of a limit is used. When uploads are refused for everyone, the Vercel log says `[portal] uploads are refused`, with the limit that was reached. What to do then is in [HANDOFF.md](./HANDOFF.md#scenario-f-uploads-are-refused).
 
 ## Working on it
 
