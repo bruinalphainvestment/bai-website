@@ -3,12 +3,14 @@ import Link from 'next/link';
 
 import { requireOfficer } from '@/lib/portal/access';
 import { getMine } from '@/lib/portal/data/applications';
+import { storageNotice } from '@/lib/portal/data/usage';
 import { emailConfig } from '@/lib/portal/env';
 import { loadPortal } from '@/lib/portal/form/load';
 
 import { ApplicantList } from './_components/applicant-list';
 import { EmailNotice } from './_components/email-notice';
 import { ReviewShell } from './_components/review-shell';
+import { StorageNotice } from './_components/storage-notice';
 import { findUndelivered } from './_lib/emails';
 import { isReleased, parseFilters, toParams } from './_lib/list';
 import { loadList } from './_lib/load';
@@ -39,9 +41,10 @@ export default async function ReviewPage({
     );
   }
 
-  const [items, mine] = await Promise.all([
+  const [items, mine, storage] = await Promise.all([
     loadList(viewer, cycle.id, { showAverages }),
     getMine(viewer, cycle.id),
+    storageNotice(viewer),
   ]);
   const isAdmin = viewer.officer === 'admin';
   const unreleased = items.filter((item) => !isReleased(item)).length;
@@ -72,6 +75,7 @@ export default async function ReviewPage({
         ) : null}
       </div>
 
+      {storage ? <StorageNotice notice={storage} /> : null}
       {isAdmin ? (
         <EmailNotice
           undelivered={findUndelivered(items)}
