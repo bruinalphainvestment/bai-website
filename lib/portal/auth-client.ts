@@ -21,7 +21,10 @@ export async function signInWithGoogle(next = '/form'): Promise<boolean> {
 /** Ends the session. False when it could not, so the person is still signed in. */
 export async function endSession(): Promise<boolean> {
   try {
-    const { error } = await client.signOut();
+    // Without a limit, a stalled connection leaves the page on "Signing out".
+    const { error } = await client.signOut({
+      fetchOptions: { timeout: 15_000 },
+    });
     return !error;
   } catch {
     return false;
