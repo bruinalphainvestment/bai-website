@@ -39,17 +39,6 @@ export async function GET(
   const file = await getReadableFile(viewer, id);
   if (!file) return jsonError(404, 'Not found.');
 
-  // An id never gets other bytes. An owner's browser may keep its own copy, but
-  // must ask before each use, and the check above has to pass again.
-  const caching = {
-    ETag: `"${file.id}"`,
-    'Cache-Control': file.isOwn ? 'private, no-cache' : 'private, no-store',
-  };
-  const known = request.headers.get('if-none-match');
-  if (known?.includes(caching.ETag)) {
-    return new Response(null, { status: 304, headers: caching });
-  }
-
   const refusal = await reserveDownload(viewer, file.size);
   if (refusal) return tooMany(refusal);
   const stream = await getStore().get(file.pathname);
@@ -58,7 +47,9 @@ export async function GET(
   const isPdf = file.contentType === UPLOAD_TYPES.pdf;
   return new Response(stream, {
     headers: {
-      ...caching,
+      // Nothing stays in the browser: on a shared computer, "reopen closed tab"
+      // would show a kept resume without asking here.
+      'Cache-Control': 'private, no-store',
       'Content-Type': file.contentType,
       'Content-Length': String(file.size),
       'Content-Disposition': contentDisposition(file.filename, isPdf),

@@ -132,10 +132,10 @@ async function uploadedId(input: Upload): Promise<string> {
   return ((await response.json()) as { file: { id: string } }).file.id;
 }
 
-function read(id: string, cookie = '', etag?: string | null) {
+function read(id: string, cookie = '') {
   return getFile(
     new Request(`${ORIGIN}/api/portal/files/${id}`, {
-      headers: { cookie, ...(etag ? { 'if-none-match': etag } : {}) },
+      headers: { cookie },
     }),
     { params: Promise.resolve({ id }) },
   );
@@ -331,43 +331,6 @@ describe('uploading', () => {
 });
 
 describe('reading a file', () => {
-  it('doesn’t read a file again that its owner’s browser has kept', async () => {
-    const cycle = newCycle();
-    const { cookie, viewer } = await signUp();
-    const id = await uploadedId({ cycleId: cycle.id, cookie });
-    const first = await read(id, cookie);
-    const etag = first.headers.get('etag');
-    const reads = () =>
-      db
-        .select()
-        .from(portalTransfer)
-        .where(eq(portalTransfer.kind, 'download'));
-    const before = await reads();
-
-    for (const sent of [etag, `W/${etag}`]) {
-      const again = await read(id, cookie, sent);
-      expect(again.status).toBe(304);
-      expect(await again.text()).toBe('');
-      expect(again.headers.get('cache-control')).toBe('private, no-cache');
-    }
-    expect(await reads()).toHaveLength(before.length);
-
-    // Having a copy opens nothing for anyone else.
-    const other = await signUp();
-    expect((await read(id, other.cookie, etag)).status).toBe(404);
-    expect((await read(id, '', etag)).status).toBe(401);
-    // And another version is another file.
-    expect((await read(id, cookie, '"other"')).status).toBe(200);
-
-    await submit(viewer, cycle, {
-      answers: { why: 'x', resume: id },
-      version: 0,
-    });
-    const officer = await signUp('reviewer');
-    const theirs = await read(id, officer.cookie);
-    expect(theirs.headers.get('cache-control')).toBe('private, no-store');
-  });
-
   it('answers with a page once someone has opened too many', async () => {
     const { id: cycleId } = newCycle();
     const { cookie, viewer } = await signUp();
@@ -399,7 +362,7 @@ describe('reading a file', () => {
     expect(disposition).toMatch(
       /^inline; filename="[^"\r\n/]*\.pdf"; filename\*=UTF-8''/,
     );
-    expect(response.headers.get('cache-control')).toBe('private, no-cache');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   });
 

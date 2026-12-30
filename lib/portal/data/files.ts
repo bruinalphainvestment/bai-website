@@ -196,7 +196,7 @@ export async function uploadFile(
 export async function getReadableFile(
   viewer: Viewer,
   id: string,
-): Promise<(FileInfo & { pathname: string; isOwn: boolean }) | null> {
+): Promise<(FileInfo & { pathname: string }) | null> {
   if (!isId(id)) return null;
   const db = await getDb();
   const [row] = await db
@@ -216,5 +216,5 @@ export async function getReadableFile(
   const isOwn = file.ownerUserId === viewer.userId;
   const isSubmitted = submittedAnswers?.[file.questionKey] === file.id;
   if (!isOwn && !(viewer.officer && isSubmitted)) return null;
-  return { ...toFileInfo(file), pathname: file.pathname, isOwn };
+  return { ...toFileInfo(file), pathname: file.pathname };
 }

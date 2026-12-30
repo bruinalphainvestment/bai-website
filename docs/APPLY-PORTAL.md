@@ -59,7 +59,7 @@ The limits for Blob are at the top of `lib/portal/data/usage.ts`. A month is the
 | Uploads | 30 in 24 hours, 40 a month, 20 stored files         | 1,800 a month and 900 MB stored. On a paid plan, `PORTAL_MAX_UPLOADS_PER_MONTH` (optional) replaces the 1,800 without a change to the code |
 | Reads   | 30 in 24 hours for an applicant, 500 for an officer | Applicants are stopped at 7,000 or 7 GB a month. Officers aren't, so they keep the rest                                                    |
 
-A file that the owner's browser still has is not read from Blob again: the route checks access, then answers 304 by ETag. `storageNotice(viewer)` tells officers when 70% of a limit is used. When uploads are refused for everyone, the Vercel log says `[portal] uploads are refused`, with the limit that was reached. What to do then is in [HANDOFF.md](./HANDOFF.md#scenario-f-uploads-are-refused).
+Browsers never keep a file (`no-store`), because applicants use shared computers. `storageNotice(viewer)` tells officers when 70% of a limit is used. When uploads are refused for everyone, the Vercel log says `[portal] uploads are refused`, with the limit that was reached. What to do then is in [HANDOFF.md](./HANDOFF.md#scenario-f-uploads-are-refused).
 
 ## Working on it
 

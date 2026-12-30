@@ -138,7 +138,7 @@ Applicants see "We can't take uploads right now" and are told to email the club.
 3. **Monthly uploads:** room comes back by itself as uploads get older than 31 days. To get room now, move the project to a paid Vercel plan (Scenario B). Then add the environment variable `PORTAL_MAX_UPLOADS_PER_MONTH` for Production, for example `5000`, and redeploy. Never raise it above 1,800 on the free plan, whose own limit is 2,000.
 4. **Storage:** this doesn't come back by itself. On a paid plan, raise `MAX_STORED_BYTES` in `lib/portal/data/usage.ts` and deploy. Don't delete files by hand in Vercel to make room: their applications would keep links that no longer open.
 
-**Files won't open** is the other half of this. Applicants can open 30 files in a day and officers 500. Once 7,000 files or 7 GB have been opened in 31 days, applicants can't open theirs, so that officers still can. Vercel's own limits are 10,000 and 10 GB. If you get close, open fewer resumes until older reads pass 31 days, or move to a paid plan.
+**Files won't open** is the other half of this. Applicants can open 30 files in a day and officers 500. Once 7,000 files or 7 GB have been opened in 31 days, applicants can't open theirs, so that officers still can. Vercel's own limits are 10,000 and 10 GB. If you get close, open fewer resumes until older reads pass 31 days. Or move to a paid plan, raise `PLAN_DOWNLOADS` and `PLAN_DOWNLOADED_BYTES` in `lib/portal/data/usage.ts`, and deploy.
 
 ## Deleting Someone's Application Data
 
