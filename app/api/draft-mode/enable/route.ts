@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 
 import { client } from '@/sanity/lib/client';
 
+import { safePath } from '../safe-path';
+
 /**
  * GET /api/draft-mode/enable
  *
@@ -21,7 +23,9 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const result = await validatePreviewUrl(
       client.withConfig({
-        token: process.env.SANITY_API_READ_TOKEN ?? process.env.SANITY_API_WRITE_TOKEN,
+        token:
+          process.env.SANITY_API_READ_TOKEN ??
+          process.env.SANITY_API_WRITE_TOKEN,
       }),
       request.url,
     );
@@ -36,12 +40,8 @@ export async function GET(request: Request): Promise<Response> {
     return new Response('Invalid preview secret', { status: 401 });
   }
 
-  // Defensive: only allow same-origin internal redirects
-  const safePath =
-    redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/';
-
   const draft = await draftMode();
   draft.enable();
 
-  redirect(safePath);
+  redirect(safePath(redirectTo, new URL(request.url).origin));
 }

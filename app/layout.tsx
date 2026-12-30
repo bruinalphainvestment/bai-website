@@ -11,6 +11,7 @@ import { stegaClean } from 'next-sanity';
 import { VisualEditing } from 'next-sanity/visual-editing';
 import './globals.css';
 import { footerFallback } from './_components/fallbacks/footer';
+import { JsonLd } from './_components/json-ld';
 import { SiteAnalytics } from './_components/site-analytics';
 import { sanityFetch, SanityLive } from '@/sanity/lib/live';
 import { urlForImage } from '@/sanity/lib/imageUrl';
@@ -179,17 +180,8 @@ export default async function RootLayout({
           {children}
         </div>
 
-        {/* JSON-LD schemas — only allowed dangerouslySetInnerHTML usage. */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(organizationJsonLd),
-          }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
-        />
+        <JsonLd data={organizationJsonLd} />
+        <JsonLd data={websiteJsonLd} />
 
         {GA_MEASUREMENT_ID ? (
           // The applicant portal leaves Google out, so not even the script loads.

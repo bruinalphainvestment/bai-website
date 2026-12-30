@@ -71,7 +71,7 @@ The **Founding Team** section pulls from a list called _Founding Members_ in the
 Go to **Site Settings** in the sidebar. You'll find fields for the slogan, mission, and the legal disclaimer.
 
 **How do I update the application form?**
-Go to **Join Page** → **Application Form**. Leave **Form URL** blank while applications are closed; add the real http(s) form URL when the form is ready. The site-wide apply buttons route visitors to `/join`.
+Go to **Join Page** → **Application Form**. Leave **Form URL** blank while applications are closed; when they open, set it to `https://apply.bruinalphainvestment.com` and fill in **Link Label**. To edit the questions, see [Applications](#applications-running-a-recruitment-cycle). The site-wide apply buttons route visitors to `/join`.
 
 **How do I add a new committee?**
 Go to **Committees** in the sidebar and click the **+** button. Fill in the committee name, director, and description.
@@ -126,7 +126,8 @@ Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainv
 2. Open the menu next to **Publish** and click **Duplicate**. The copy keeps every question and message.
 3. Change the **Title** (such as "Fall 2027"), then set **Opens** and **Closes**. Times are Pacific. With no opening time, the form stays closed.
 4. Check the **Questions**, **Status Messages** and **Emails** tabs, then **Publish**.
-5. Click **Applications → Portal Page**, choose the new cycle under **Current Cycle**, and **Publish**. Until you do this, the site still shows the old cycle. Applicants can only see their result for the current cycle, so don't switch until everyone has had time to read theirs.
+5. Click **Applications → Portal Page**, choose the new cycle under **Current Cycle**, and **Publish**. Until you do this, the site still shows the old cycle. Applicants can only see their result for the current cycle, so don't switch until everyone has had time to read theirs. Officers also lose the old cycle's list, so download its CSV first.
+6. When applications open, click **Join Page → Application Form**, set **Form URL** to `https://apply.bruinalphainvestment.com`, fill in **Link Label**, and **Publish**. Without this, nothing on the main site leads to the form.
 
 **To change a question:** open the cycle, go to **Questions**, and edit it. Add, remove or drag questions to reorder them. Do this before applications open if you can:
 

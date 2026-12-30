@@ -41,7 +41,7 @@ export function SignInButton({
       </button>
       <p role="alert" className="ap-sign-in-error">
         {state === 'failed'
-          ? 'We couldn’t reach Google. Check your connection and try again.'
+          ? 'Sign-in didn’t work. Check your connection and try again.'
           : null}
       </p>
     </div>
@@ -53,8 +53,8 @@ export function HeaderSignIn() {
   const { state, start } = useSignIn('/');
   return (
     <div className="flex items-center gap-3">
-      <p role="alert" className="text-sm text-cream">
-        {state === 'failed' ? 'Couldn’t reach Google.' : null}
+      <p role="alert" className="text-cream text-sm">
+        {state === 'failed' ? 'Sign-in didn’t work.' : null}
       </p>
       <button
         type="button"

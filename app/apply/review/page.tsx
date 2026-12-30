@@ -33,7 +33,7 @@ export default async function ReviewPage({
         <h1 className="ap-display rv-title">Applicants</h1>
         <p className="mt-4 max-w-prose">
           No application cycle is current. Choose one in the Studio, under
-          Application Portal, and its applicants show here.
+          Applications → Portal Page, and its applicants show here.
         </p>
       </ReviewShell>
     );
