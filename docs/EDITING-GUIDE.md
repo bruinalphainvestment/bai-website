@@ -126,12 +126,12 @@ Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainv
 2. Open the menu next to **Publish** and click **Duplicate**. The copy keeps every question and message.
 3. Change the **Title** (such as "Fall 2027"), then set **Opens** and **Closes**. Times are Pacific. With no opening time, the form stays closed.
 4. Check the **Questions**, **Status Messages** and **Emails** tabs, then **Publish**.
-5. Click **Applications → Portal Page**, choose the new cycle under **Current Cycle**, and **Publish**. Until you do this, the site still shows the old cycle.
+5. Click **Applications → Portal Page**, choose the new cycle under **Current Cycle**, and **Publish**. Until you do this, the site still shows the old cycle. Applicants can only see their result for the current cycle, so don't switch until everyone has had time to read theirs.
 
 **To change a question:** open the cycle, go to **Questions**, and edit it. Add, remove or drag questions to reorder them. Do this before applications open if you can:
 
 - Fixing a typo is always safe.
-- Deleting a question also removes it from drafts. Applications already submitted keep their answers and the questions as they were.
+- **Don't delete a question while applications are open.** People's draft answers to it are deleted as they keep working, and adding the question back doesn't bring them back. Applications already submitted keep their answers unless the person submits again.
 - Renaming or deleting a choice makes anyone who had picked it choose again.
 
 **To extend the deadline:** change **Closes** and publish. The site follows within a minute.
