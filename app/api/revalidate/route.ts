@@ -68,6 +68,12 @@ const LIST_PATHS: Record<string, string[]> = {
   committeesIndexPage: ['/committees'],
 };
 
+/**
+ * Types behind the applicant portal. Their dates decide who may submit, so they
+ * expire at once instead of serving stale content while refreshing.
+ */
+const PORTAL_TYPES = new Set(['applicationPortal', 'applicationCycle']);
+
 const readClient = createClient({
   projectId,
   dataset,
@@ -100,8 +106,11 @@ export async function POST(req: NextRequest) {
       return new NextResponse('Bad request: missing _type', { status: 400 });
     }
 
-    revalidateTag(body._type, 'max');
-    if (body._id) revalidateTag(`${body._type}:${body._id}`, 'max');
+    const isPortalType = PORTAL_TYPES.has(body._type);
+    const profile = isPortalType ? { expire: 0 } : 'max';
+    revalidateTag(body._type, profile);
+    if (body._id) revalidateTag(`${body._type}:${body._id}`, profile);
+    if (isPortalType) revalidatePath('/apply', 'layout');
 
     for (const p of LIST_PATHS[body._type] ?? []) {
       revalidatePath(p);

@@ -15,6 +15,12 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // The applicant portal's local database. A dev dependency that is loaded only
+  // when PORTAL_DB=pglite, so it stays out of the bundle and the deployment.
+  serverExternalPackages: ["@electric-sql/pglite"],
+  outputFileTracingExcludes: {
+    "/*": ["./node_modules/@electric-sql/**", "./.portal-dev/**"],
+  },
 };
 
 export default withBundleAnalyzer(nextConfig);

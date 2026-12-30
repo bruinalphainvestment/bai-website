@@ -9,10 +9,10 @@ import { draftMode } from 'next/headers';
 import Script from 'next/script';
 import { stegaClean } from 'next-sanity';
 import { VisualEditing } from 'next-sanity/visual-editing';
-import { Analytics } from '@vercel/analytics/next';
-import { SpeedInsights } from '@vercel/speed-insights/next';
 import './globals.css';
 import { footerFallback } from './_components/fallbacks/footer';
+import { JsonLd } from './_components/json-ld';
+import { SiteAnalytics } from './_components/site-analytics';
 import { sanityFetch, SanityLive } from '@/sanity/lib/live';
 import { urlForImage } from '@/sanity/lib/imageUrl';
 import { siteSettingsQuery } from '@/sanity/lib/queries';
@@ -180,32 +180,17 @@ export default async function RootLayout({
           {children}
         </div>
 
-        {/* JSON-LD schemas — only allowed dangerouslySetInnerHTML usage. */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(organizationJsonLd),
-          }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
-        />
+        <JsonLd data={organizationJsonLd} />
+        <JsonLd data={websiteJsonLd} />
 
         {GA_MEASUREMENT_ID ? (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-              strategy="afterInteractive"
-            />
-            <Script id="ga4-init" strategy="afterInteractive">
-              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_MEASUREMENT_ID}');`}
-            </Script>
-          </>
+          // The applicant portal leaves Google out, so not even the script loads.
+          <Script id="ga4-init" strategy="afterInteractive">
+            {`if(!location.hostname.startsWith('apply.')){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_MEASUREMENT_ID}');var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}';document.head.appendChild(s);}`}
+          </Script>
         ) : null}
 
-        <Analytics />
-        <SpeedInsights />
+        <SiteAnalytics />
 
         {isDraftMode ? (
           <>

@@ -63,6 +63,9 @@ test-results/
 /.sanity-backups
 .lighthouseci/
 
+# applicant portal: local database and uploads
+/.portal-dev/
+
 # local agent/editor indexes and generated guidance
 .codegraph/
 .cursor/

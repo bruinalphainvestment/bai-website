@@ -310,7 +310,54 @@ export const committeeRedirectMapQuery = defineQuery(`
   }
 `);
 
-export const sitemapPagesQuery = defineQuery(`
+const applicationCycleProjection = `{
+    _id,
+    title,
+    opensAt,
+    closesAt,
+    intro,
+    sections[] {
+      _key,
+      title,
+      description,
+      questions[] {
+        _key,
+        type,
+        label,
+        help,
+        placeholder,
+        required,
+        options,
+        allowOther,
+        maxChoices,
+        minWords,
+        maxWords,
+        scale
+      }
+    },
+    confirmation,
+    stages,
+    emails
+  }`;
+
+export const applicationPortalQuery = defineQuery(`
+  *[_type == "applicationPortal" && _id == "applicationPortal"][0] {
+    heading,
+    subheading,
+    steps[] { _key, title, body },
+    signInHelp,
+    upcomingMessage,
+    closedMessage,
+    contactEmail,
+    currentCycle-> ${applicationCycleProjection}
+  }
+`);
+
+export const applicationCycleQuery = defineQuery(`
+  *[_type == "applicationCycle" && _id == $id][0] ${applicationCycleProjection}
+`);
+
+export const sitemapPagesQuery =defineQuery(`
   *[_type in [
     "homePage",
     "aboutPage",

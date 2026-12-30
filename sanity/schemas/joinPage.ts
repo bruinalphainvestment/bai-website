@@ -143,7 +143,7 @@ export const joinPage = defineType({
           title: 'Form URL',
           type: 'string',
           description:
-            'Google Form URL (e.g. https://forms.gle/… or https://docs.google.com/forms/…). Leave blank while applications are closed; when set, use a full http(s) URL.',
+            'Where people apply: https://apply.bruinalphainvestment.com. Leave blank while applications are closed. Fill in Link Label too, or no button shows.',
           validation: (rule) =>
             rule.custom((value) => {
               if (!value) return true;

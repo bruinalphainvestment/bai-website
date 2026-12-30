@@ -16,6 +16,7 @@ const SINGLETON_TYPES = new Set([
   'projectsPage',
   'teamPage',
   'committeesIndexPage',
+  'applicationPortal',
 ]);
 
 export default defineConfig({
@@ -142,6 +143,26 @@ export default defineConfig({
                     S.divider(),
                     S.documentTypeListItem('committee')
                       .title('All Committees'),
+                  ]),
+              ),
+            S.listItem()
+              .title('📋 Applications')
+              .id('applications')
+              .child(
+                S.list()
+                  .title('Applications')
+                  .items([
+                    S.listItem()
+                      .title('Portal Page')
+                      .id('applicationPortal')
+                      .child(
+                        S.document()
+                          .schemaType('applicationPortal')
+                          .documentId('applicationPortal'),
+                      ),
+                    S.divider(),
+                    S.documentTypeListItem('applicationCycle')
+                      .title('All Cycles'),
                   ]),
               ),
             S.divider(),

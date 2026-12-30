@@ -1,0 +1,194 @@
+'use server';
+
+import { refresh } from 'next/cache';
+import { z } from 'zod';
+
+import { requireAdmin, requireOfficer } from '@/lib/portal/access';
+import { getApplication } from '@/lib/portal/data/applicants';
+import {
+  addOfficer,
+  listOfficers,
+  removeOfficer,
+  type OfficerChange,
+} from '@/lib/portal/data/officers';
+import {
+  releaseStages,
+  resendUndelivered,
+  retryEmail,
+  type ReleaseResult,
+} from '@/lib/portal/data/release';
+import { setStage } from '@/lib/portal/data/review';
+import { ForbiddenError } from '@/lib/portal/data/shared';
+import type { EmailStatus } from '@/lib/portal/db/schema';
+import { loadCurrentCycle } from '@/lib/portal/form/current';
+import { loadCycle } from '@/lib/portal/form/load';
+import { STAGES } from '@/lib/portal/types';
+
+/**
+ * Anyone can call these with anything, so each checks who is asking and what
+ * they sent. Someone without the role gets the same 404 a page gives.
+ */
+
+const stageSchema = z.object({
+  applicationId: z.guid(),
+  stage: z.enum(STAGES),
+});
+
+export async function setStageAction(
+  input: z.input<typeof stageSchema>,
+): Promise<boolean> {
+  const viewer = await requireOfficer();
+  const parsed = stageSchema.safeParse(input);
+  if (!parsed.success) return false;
+  const { applicationId, stage } = parsed.data;
+  const isSaved = await setStage(viewer, applicationId, stage);
+  refresh();
+  return isSaved;
+}
+
+// Each action that sends emails reads the cycle again (`fresh: true`): an email
+// can't be taken back once it says the old words.
+
+const releaseSchema = z.array(stageSchema).min(1).max(2000);
+
+/** Null when the input is wrong or no cycle is current. */
+export async function releaseAction(
+  input: z.input<typeof releaseSchema>,
+): Promise<ReleaseResult | null> {
+  const viewer = await requireAdmin();
+  const parsed = releaseSchema.safeParse(input);
+  if (!parsed.success) return null;
+  const cycle = await loadCurrentCycle({ fresh: true });
+  if (!cycle) return null;
+  const result = await releaseStages(viewer, cycle, parsed.data);
+  refresh();
+  return result;
+}
+
+/** Sends the emails that are known not to have gone out. Null when no cycle is current. */
+export async function resendAction(): Promise<{ requeued: number } | null> {
+  const viewer = await requireAdmin();
+  const cycle = await loadCurrentCycle({ fresh: true });
+  if (!cycle) return null;
+  const { requeued } = await resendUndelivered(viewer, cycle);
+  refresh();
+  return { requeued };
+}
+
+const retrySchema = z.object({ applicationId: z.guid(), emailId: z.guid() });
+
+/** `wait`: the mail service is busy. `nothingToDo`: sent already, or being sent. */
+export type RetryResult =
+  | 'sent'
+  | 'skipped'
+  | 'wait'
+  | 'notSent'
+  | 'nothingToDo';
+
+function toRetryResult(status: EmailStatus | null): RetryResult {
+  switch (status) {
+    case null:
+      return 'nothingToDo';
+    case 'sent':
+    case 'skipped':
+      return status;
+    case 'queued':
+      return 'wait';
+    default:
+      return 'notSent';
+  }
+}
+
+export async function retryEmailAction(
+  input: z.input<typeof retrySchema>,
+): Promise<RetryResult> {
+  const viewer = await requireAdmin();
+  const parsed = retrySchema.safeParse(input);
+  if (!parsed.success) return 'nothingToDo';
+  const { applicationId, emailId } = parsed.data;
+
+  // An application from an earlier cycle gets that cycle's email.
+  const application = await getApplication(viewer, applicationId);
+  const cycle =
+    application && (await loadCycle(application.cycleId, { fresh: true }));
+  if (!cycle) return 'nothingToDo';
+
+  const status = await retryEmail(viewer, cycle, emailId);
+  refresh();
+  return toRetryResult(status);
+}
+
+// ─── Officers ────────────────────────────────────────────────────────────────
+
+export type OfficerActionResult =
+  | OfficerChange
+  /** `exists`: use the list to change them. `forbidden`: no longer an admin. */
+  | { ok: false; reason: 'exists' | 'forbidden' };
+
+/** The admin's own role can go between the check above and the change itself. */
+async function orForbidden(
+  change: () => Promise<OfficerActionResult>,
+): Promise<OfficerActionResult> {
+  try {
+    const result = await change();
+    refresh();
+    return result;
+  } catch (error) {
+    if (error instanceof ForbiddenError) {
+      return { ok: false, reason: 'forbidden' };
+    }
+    throw error;
+  }
+}
+
+const roleSchema = z.object({
+  email: z
+    .string()
+    .max(1000)
+    .transform((email) => email.trim().toLowerCase()),
+  role: z.enum(['admin', 'reviewer']),
+});
+const officerSchema = roleSchema.extend({ name: z.string().max(1000) });
+
+export async function addOfficerAction(
+  input: z.input<typeof officerSchema>,
+): Promise<OfficerActionResult> {
+  const viewer = await requireAdmin();
+  const parsed = officerSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+  const officer = parsed.data;
+
+  return orForbidden(async () => {
+    // Adding someone twice would quietly change their role and name.
+    const officers = await listOfficers(viewer);
+    return officers.some(({ email }) => email === officer.email)
+      ? { ok: false, reason: 'exists' }
+      : addOfficer(viewer, officer);
+  });
+}
+
+export async function changeRoleAction(
+  input: z.input<typeof roleSchema>,
+): Promise<OfficerActionResult> {
+  const viewer = await requireAdmin();
+  const parsed = roleSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: 'invalid' };
+  const { email, role } = parsed.data;
+
+  return orForbidden(async () => {
+    const officers = await listOfficers(viewer);
+    const officer = officers.find((one) => one.email === email);
+    // Without this, changing someone who was just removed would add them back.
+    return officer
+      ? addOfficer(viewer, { email, role, name: officer.name })
+      : { ok: false, reason: 'missing' };
+  });
+}
+
+export async function removeOfficerAction(
+  email: string,
+): Promise<OfficerActionResult> {
+  const viewer = await requireAdmin();
+  if (typeof email !== 'string') return { ok: false, reason: 'invalid' };
+  return orForbidden(() => removeOfficer(viewer, email));
+}

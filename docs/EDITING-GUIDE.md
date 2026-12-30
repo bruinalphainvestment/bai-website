@@ -71,7 +71,7 @@ The **Founding Team** section pulls from a list called _Founding Members_ in the
 Go to **Site Settings** in the sidebar. You'll find fields for the slogan, mission, and the legal disclaimer.
 
 **How do I update the application form?**
-Go to **Join Page** → **Application Form**. Leave **Form URL** blank while applications are closed; add the real http(s) form URL when the form is ready. The site-wide apply buttons route visitors to `/join`.
+Go to **Join Page** → **Application Form**. Leave **Form URL** blank while applications are closed; when they open, set it to `https://apply.bruinalphainvestment.com` and fill in **Link Label**. To edit the questions, see [Applications](#applications-running-a-recruitment-cycle). The site-wide apply buttons route visitors to `/join`.
 
 **How do I add a new committee?**
 Go to **Committees** in the sidebar and click the **+** button. Fill in the committee name, director, and description.
@@ -111,6 +111,37 @@ Don't panic. Every change in the Studio is **versioned** — you can roll back t
 You can also see a side-by-side diff to compare versions.
 
 > The Studio also auto-saves drafts. If you make changes but don't click Publish, the live site shows the previous published version — drafts are private to you.
+
+---
+
+## Applications: running a recruitment cycle
+
+Applicants apply at [apply.bruinalphainvestment.com](https://apply.bruinalphainvestment.com). You edit the form in the Studio, under **Applications** in the sidebar. You read and score applications on the portal itself, at [apply.bruinalphainvestment.com/review](https://apply.bruinalphainvestment.com/review), never in the Studio.
+
+> **The Studio's content is public.** Never put an applicant's name, a score, or a private Slack or group link in it, not even in the "Accepted" message.
+
+**To start a new cycle:**
+
+1. Click **Applications → All Cycles** and open the last cycle.
+2. Open the menu next to **Publish** and click **Duplicate**. The copy keeps every question and message.
+3. Change the **Title** (such as "Fall 2027"), then set **Opens** and **Closes**. Times are Pacific. With no opening time, the form stays closed.
+4. Check the **Questions**, **Status Messages** and **Emails** tabs, then **Publish**.
+5. Click **Applications → Portal Page**, choose the new cycle under **Current Cycle**, and **Publish**. Until you do this, the site still shows the old cycle. Applicants can only see their result for the current cycle, so don't switch until everyone has had time to read theirs. Officers also lose the old cycle's list, so download its CSV first.
+6. When applications open, click **Join Page → Application Form**, set **Form URL** to `https://apply.bruinalphainvestment.com`, fill in **Link Label**, and **Publish**. Without this, nothing on the main site leads to the form.
+
+**To change a question:** open the cycle, go to **Questions**, and edit it. Add, remove or drag questions to reorder them. Do this before applications open if you can:
+
+- Fixing a typo is always safe.
+- **Don't delete a question while applications are open.** People's draft answers to it are deleted as they keep working, and adding the question back doesn't bring them back. Applications already submitted keep their answers unless the person submits again.
+- Renaming or deleting a choice makes anyone who had picked it choose again.
+
+**To extend the deadline:** change **Closes** and publish. The site follows within a minute.
+
+**To review and send decisions:**
+
+1. An admin adds each officer at **Review → Officers**, using the exact Google account they sign in with.
+2. Officers read applications, give a score from 1 to 5, and write notes.
+3. Moving someone to another stage is private. Applicants see nothing until an admin **releases** it, which updates their status page and emails them that there is news. A release cannot be undone.
 
 ---
 

@@ -25,6 +25,11 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -33,6 +38,9 @@ jobs:
 
       - name: Lint
         run: bun run lint
+
+      - name: Unit tests
+        run: bun run test
 
       - name: Sanity-managed content audit
         run: bunx playwright test tests/editable-content.spec.ts --project=chromium-desktop --grep "hardcoded|queried and seeded|committee detail visible content|preserve seed"

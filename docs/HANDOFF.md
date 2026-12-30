@@ -24,8 +24,12 @@ This document serves as the master record for Bruin Alpha Investment (BAI) websi
 | **Club Gmail**        | gmail.com                                                                                              | `bruinalphainvestment26`                               | Mack, Max, Sam               | Personal Backup                    | N/A          | Primary recovery hub                                                                                                                                                                                                                                                     |
 | **Vercel (Hobby)**    | [www.bruinalphainvestment.com](https://www.bruinalphainvestment.com)                                   | `spyicydevs-projects/bai-website` (personal scope)     | Mack Haymond (sole deployer) | `bruinalphainvestment26@gmail.com` | N/A          | Hobby tier — single deployer; multi-member Teams are Pro-only. GitHub auto-deploy wired (org-owned PUBLIC repo). Project ID: `prj_9jBvG1wSuDCPn2GaydfltePKWv84`. Canonical: `www`; apex redirects. Fallback alias: `bai-website-nu.vercel.app`. SSO Protection disabled. |
 | **Sanity Org**        | sanity.io                                                                                              | `Bruin Alpha Investment` (org `oAQMAXlMm`)             | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Project ID: `u1y6t81y` · Dataset: `production` (public) · Tokens: `seed-script` (Editor). Sanity orgs use display name + numeric IDs; no URL slug.                                                                                                                       |
-| **GitHub Org + Repo** | [github.com/bruinalphainvestment/bai-website](https://github.com/bruinalphainvestment/bai-website)     | `bruinalphainvestment/bai-website`                     | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Private repo under the `bruinalphainvestment` GitHub Free org. Apply for free GitHub Team via faculty advisor at [github.com/edu](https://github.com/edu/teachers) once a sponsor is identified.                                                                         |
-| **Tally.so**          | tally.so                                                                                               | `bruinalphainvestment` (planned — not yet provisioned) | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Recruitment forms hub                                                                                                                                                                                                                                                    |
+| **GitHub Org + Repo** | [github.com/bruinalphainvestment/bai-website](https://github.com/bruinalphainvestment/bai-website)     | `bruinalphainvestment/bai-website`                     | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | PUBLIC repo under the `bruinalphainvestment` GitHub Free org. Apply for free GitHub Team via faculty advisor at [github.com/edu](https://github.com/edu/teachers) once a sponsor is identified.                                                                          |
+| **Tally.so**          | tally.so                                                                                               | `bruinalphainvestment` (planned — not yet provisioned) | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Not needed: applications use the portal at apply.bruinalphainvestment.com.                                                                                                                                                                                               |
+| **Neon Postgres**     | Vercel → Storage                                                                                       | `bai-portal-db`                                        | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Applicants' answers, scores, officer list. Free tier, created through the Vercel marketplace. See [APPLY-PORTAL.md](./APPLY-PORTAL.md).                                                                                                                                  |
+| **Vercel Blob**       | Vercel → Storage                                                                                       | `bai-portal-files` (private)                           | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Applicants' resumes.                                                                                                                                                                                                                                                     |
+| **Google Cloud**      | [console.cloud.google.com](https://console.cloud.google.com/auth/clients?project=bai-apply-portal)     | `bai-apply-portal`                                     | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Google sign-in for the applicant portal (OAuth client `BAI Apply web`).                                                                                                                                                                                                  |
+| **Cloudflare Email**  | Cloudflare → Email Sending                                                                             | `bruinalphainvestment.com`                             | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Sends the portal's emails from `recruiting@`. The API token is the Vercel variable `CLOUDFLARE_EMAIL_TOKEN`.                                                                                                                                                             |
 | **Domain Registrar**  | [Cloudflare Registrar](https://dash.cloudflare.com/)                                                   | `bruinalphainvestment.com`                             | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | 2027-05-14   | At-cost ~$10/yr. Nameservers `bradley.ns.cloudflare.com` + `khloe.ns.cloudflare.com`. `www` → Vercel via dynamic CNAME `b49552747d4d03fe.vercel-dns-017.com`; apex via Vercel A records.                                                                                 |
 | **Password Vault**    | bitwarden.com                                                                                          | BAI Shared Vault                                       | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | Bitwarden Free Org (2-user cap) — upgrade to Families ($3.99/mo, 6 seats) if all 5 officers need access                                                                                                                                                                  |
 | **LinkedIn Page**     | [linkedin.com/company/bruin-alpha-investment](https://www.linkedin.com/company/bruin-alpha-investment) | `bruin-alpha-investment`                               | Mack Haymond                 | `bruinalphainvestment26@gmail.com` | N/A          | [LINKEDIN-SETUP.md](./launch/LINKEDIN-SETUP.md)                                                                                                                                                                                                                          |
@@ -43,8 +47,9 @@ The following live routes are implemented and verified:
 - `/projects`: Gallery of active and past investment projects
 - `/team`: Full roster of founding members and directors
 - `/events`: Upcoming workshops, guest speakers, and recruitment dates
-- `/join`: Recruitment information and off-cycle application status; add the real form URL in Sanity when applications open
+- `/join`: Recruitment information and off-cycle application status; set its form URL to `https://apply.bruinalphainvestment.com` in Sanity when applications open
 - `/studio`: Sanity CMS editing dashboard
+- `apply.bruinalphainvestment.com`: applicant portal (sign-in, application form, status, officer review). See [APPLY-PORTAL.md](./APPLY-PORTAL.md)
 
 ## Tech Stack Reference
 
@@ -82,7 +87,7 @@ All sensitive credentials, including service passwords and 2FA recovery codes, a
 
 This ritual MUST be completed by **Week 8 of every Spring Quarter** to ensure continuity for the following academic year.
 
-1. **Review Admin Roster:** Remove graduating officers from Vercel, Sanity, GitHub, and Bitwarden.
+1. **Review Admin Roster:** Remove graduating officers from Vercel, Sanity, GitHub, Bitwarden, Google Cloud, and Cloudflare. Remove them from the applicant portal too, at **Review → Officers**; anyone listed in the Vercel variable `PORTAL_ADMIN_EMAILS` keeps full access to applications until it is changed there and the site is redeployed.
 2. **Invite Successors:** Add incoming President and relevant Directors as Admins/Owners on all accounts.
 3. **Transfer Root Ownership:** If the current President is graduating, they must transfer the "Owner" role on all platforms to the incoming President's email.
 4. **Update HANDOFF.md:** Refresh the Accounts Inventory table with new names and renewal dates.
@@ -124,7 +129,52 @@ If Sanity removes the free tier or the Growth tier (Startup Program) expires:
 1. The domain `bruinalphainvestment.com` (live since 2026-05-14, Cloudflare Registrar) should be set to auto-renew. Consider prepaying multiple years when the next renewal cycle approaches.
 2. Ensure a calendar reminder is set in the club Gmail calendar for 3 months prior to expiry.
 
+### Scenario F: Uploads Are Refused
+
+Applicants see "We can't take uploads right now" and are told to email the club. The portal has stopped taking files on purpose: past the free plan's limits, Vercel locks the file store for 30 days, and then nobody can open a resume, officers included. What applicants already sent is safe, and they can still edit and submit everything that isn't a file.
+
+1. **Find out which limit it is.** In Vercel, open the project's **Logs** and search for `uploads are refused`. The line names the storage limit (900 MB of files) or the monthly upload limit (1,800 uploads in the last 31 days, from everyone together). If only one person is refused, with "You've reached the limit for uploads", it is their own limit: 30 uploads in a day, 40 in 31 days or 20 stored files. The site is fine.
+2. **Take resumes by email until it is solved.** A form with a required resume can't be submitted without one. An admin who can edit the form can make that question optional in the Studio, so people can submit and email the file. If the close date is near, move it.
+3. **Monthly uploads:** room comes back by itself as uploads get older than 31 days. To get room now, move the project to a paid Vercel plan (Scenario B). Then add the environment variable `PORTAL_MAX_UPLOADS_PER_MONTH` for Production, for example `5000`, and redeploy. Never raise it above 1,800 on the free plan, whose own limit is 2,000.
+4. **Storage:** this doesn't come back by itself. On a paid plan, raise `MAX_STORED_BYTES` in `lib/portal/data/usage.ts` and deploy. Don't delete files by hand in Vercel to make room: their applications would keep links that no longer open.
+
+**Files won't open** is the other half of this. Applicants can open 30 files in a day and officers 500. Once 7,000 files or 7 GB have been opened in 31 days, applicants can't open theirs, so that officers still can. Vercel's own limits are 10,000 and 10 GB. If you get close, open fewer resumes until older reads pass 31 days. Or move to a paid plan, raise `PLAN_DOWNLOADS` and `PLAN_DOWNLOADED_BYTES` in `lib/portal/data/usage.ts`, and deploy.
+
+## Deleting Someone's Application Data
+
+The portal's privacy page promises that anyone can have their data deleted by email. An admin with access to Vercel does it, from a copy of this repo on their own computer (`bun install` first).
+
+1. Check that the request comes from the address the person signs in with. If not, write to that address and wait for a yes.
+2. If they are an officer, remove them at **Review → Officers** first (or from `PORTAL_ADMIN_EMAILS`). The command refuses for current officers. For a former officer, it deletes their own application. The reviews they wrote about others and the history of what they did stay, with `former-officer-` and a few random characters instead of their name and address.
+3. In Vercel, open the project's **Settings → Environment Variables** and find `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` and `PORTAL_ADMIN_EMAILS` for Production. The command needs the last one to recognize an admin, and won't run without it. Paste each when asked. They stay in this terminal window only, so don't put them in a file:
+   ```bash
+   read -rs DATABASE_URL && export DATABASE_URL
+   read -rs BLOB_READ_WRITE_TOKEN && export BLOB_READ_WRITE_TOKEN
+   read -r PORTAL_ADMIN_EMAILS && export PORTAL_ADMIN_EMAILS
+   ```
+4. See what there is. This deletes nothing:
+   ```bash
+   bun run portal:delete-person -- --email person@example.com
+   ```
+   The first line names the database. It must be the host in the production `DATABASE_URL`, not a local one.
+5. Run it again with `--confirm` at the end. This can't be undone. It first lists their files. Keep that list until it prints `Deleted.` If it stops before that, or says that it could not delete some files, run it again. If it then says that nobody signs in with that address, their records are gone and only files can be left: delete the listed ones by hand in **Vercel → Storage → Blob**.
+6. Close the terminal window. Then delete the person from any spreadsheet an officer downloaded, and delete the emails the club exchanged with them if they asked for that.
+7. Reply that it is done.
+
+It deletes their account, sessions, applications, files, reviews about them, history and email records. Neon's own short history still has the rows for a little while, and then they are gone there too.
+
 ## Backup Recovery
+
+### The applicant portal (Neon and Blob)
+
+Nothing below covers the portal. The weekly backup is of Sanity only.
+
+- **Neon** (answers, scores, notes): the free plan keeps only a short history, hours and not weeks, to go back to. A mistake noticed right away can be undone in the Neon console (Vercel → Storage → `bai-portal-db` → Open in Neon → Restore). Later than that, there is no copy.
+- **Vercel Blob** (resumes): there is no backup and no undo.
+- **So at the end of each cycle**, once decisions are released, an admin opens **Review**, downloads the CSV and keeps it somewhere private that only current officers can open, such as a restricted folder in the club's Google Drive. Never in this repo, which is public. The CSV has the answers, stages and average scores. It has links to resumes, not the files, and no notes. It also leaves out that admin's own application, if they applied.
+- When someone asks to be deleted, their row in these files has to go too.
+
+### Sanity
 
 Weekly automated backups are performed via GitHub Actions every **Sunday at 04:00 UTC** (`.github/workflows/sanity-backup.yml`). Artifacts are retained for **90 days** under the name `sanity-backup-<run_id>` and downloadable from the GitHub Actions UI.
 

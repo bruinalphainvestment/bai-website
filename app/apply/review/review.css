@@ -1,0 +1,688 @@
+/*
+ * The officers' side. It takes its colors from `.apply` and sets everything
+ * smaller and closer together, because people scan it for an hour at a time.
+ * Below 64rem every control grows to a 44px target.
+ */
+@layer components {
+  .rv {
+    --rv-control: 2.75rem;
+    --rv-mark: var(--color-gold-end);
+    /* Height of the applicant bar, which other things stick below. */
+    --rv-bar: 3.5rem;
+
+    width: 100%;
+    max-width: 104rem;
+    margin-inline: auto;
+    padding: 1.5rem clamp(1rem, 2.5vw, 2.5rem) 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  @media (min-width: 64rem) {
+    .rv {
+      --rv-control: 2.25rem;
+      padding-top: 2rem;
+    }
+  }
+
+  /* The shared header and footer line up with these wider pages. */
+  .apply:has(.rv) :is(.ap-header-inner, .ap-footer) {
+    width: 100%;
+    max-width: 104rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+  }
+
+  .rv:has(.rv-bar) {
+    padding-top: 0;
+  }
+
+  .rv-title {
+    font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2.125rem);
+  }
+
+  .rv-heading {
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
+
+  .rv-small {
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  /* ─── Moving between the officers' pages ───────────────────────────────── */
+
+  .rv-nav {
+    border-bottom: 1px solid var(--ap-hairline);
+  }
+
+  .rv-nav ul {
+    display: flex;
+    max-width: 104rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+    gap: 1.75rem;
+  }
+
+  .rv-nav a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    border-bottom: 3px solid transparent;
+    font-size: 0.9375rem;
+  }
+
+  .rv-nav a:hover {
+    border-color: var(--ap-hairline);
+  }
+
+  .rv-nav a[aria-current='page'] {
+    border-color: var(--ap-gold);
+    font-weight: 600;
+  }
+
+  /* ─── Controls ─────────────────────────────────────────────────────────── */
+
+  .rv-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: var(--rv-control);
+    padding: 0.25rem 0.875rem;
+    border: 1px solid var(--ap-edge);
+    border-radius: 2px;
+    background: var(--ap-field);
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 150ms;
+  }
+
+  .rv-button:hover {
+    border-color: var(--color-navy);
+  }
+
+  .rv-button-primary {
+    border-color: var(--color-navy);
+    background: var(--color-navy);
+    color: var(--color-cream);
+  }
+
+  .rv-button-primary:hover {
+    background: var(--color-deep);
+  }
+
+  .rv-button svg {
+    flex: none;
+  }
+
+  /* Previous or next at the end of the list. */
+  .rv-button[aria-disabled='true'] {
+    border-color: var(--ap-hairline);
+    color: var(--ap-muted);
+    background: transparent;
+    cursor: default;
+  }
+
+  .rv-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--rv-control);
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--ap-gold);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.28em;
+    cursor: pointer;
+  }
+
+  .rv-link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .rv-input {
+    width: 100%;
+    min-height: var(--rv-control);
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--ap-edge);
+    border-radius: 2px;
+    background-color: var(--ap-field);
+    color: var(--ap-ink);
+    /* 16px, or iOS zooms in on focus. */
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .rv-input:hover {
+    border-color: var(--ap-ink);
+  }
+
+  .rv-input::placeholder {
+    color: #66738a;
+    opacity: 1;
+  }
+
+  .apply .rv-input:focus {
+    border-color: var(--color-navy);
+    outline: 3px solid rgb(139 111 56 / 0.75);
+    outline-offset: 0;
+  }
+
+  .rv-input[aria-invalid='true'] {
+    border-color: var(--ap-error);
+  }
+
+  @media (min-width: 64rem) {
+    .rv-input {
+      font-size: 0.9375rem;
+    }
+  }
+
+  .rv-select {
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23002147' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.625rem center;
+    background-repeat: no-repeat;
+    background-size: 1.125rem;
+    appearance: none;
+    text-overflow: ellipsis;
+  }
+
+  .rv-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  /* ─── The list ─────────────────────────────────────────────────────────── */
+
+  .rv-stages {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1.5rem;
+  }
+
+  .rv-stages a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    border-bottom: 3px solid transparent;
+    color: var(--ap-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rv-stages a:hover {
+    color: var(--ap-ink);
+  }
+
+  .rv-stages a[aria-current='true'] {
+    border-color: var(--color-navy);
+    color: var(--ap-ink);
+    font-weight: 600;
+  }
+
+  /* One table for every width: each row is a grid, and phones stack its cells. */
+  .rv-table,
+  .rv-table tbody {
+    display: block;
+  }
+
+  .rv-table thead {
+    display: none;
+  }
+
+  .rv-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.625rem 0.75rem;
+    padding-block: 0.875rem;
+    border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-row td {
+    min-width: 0;
+  }
+
+  .rv-row td:is([data-cell='name'], [data-cell='stage']) {
+    grid-column: 1 / -1;
+  }
+
+  /* A phone shows the date under the name, and only rounds that have scores. */
+  @media (max-width: 63.99rem) {
+    .rv-row td:is([data-cell='submitted'], [data-empty='true']) {
+      display: none;
+    }
+  }
+
+  .rv-row:hover {
+    background: var(--ap-wash);
+  }
+
+  /* The whole row opens the applicant. */
+  .rv-row-link::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
+  .rv-row-link:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--ap-gold);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.28em;
+  }
+
+  .apply .rv-row-link:focus-visible {
+    outline: none;
+  }
+
+  .apply .rv-row:has(.rv-row-link:focus-visible) {
+    outline: 3px solid var(--ap-focus);
+    outline-offset: -3px;
+  }
+
+  .rv-row-label {
+    display: block;
+    color: var(--ap-muted);
+    font-size: 0.8125rem;
+  }
+
+  @media (min-width: 64rem) {
+    .rv-table thead {
+      display: block;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--color-cream);
+    }
+
+    .rv-head,
+    .rv-row {
+      display: grid;
+      grid-template-columns:
+        minmax(14rem, 2.4fr) minmax(6.5rem, 1fr) repeat(3, minmax(7rem, 1fr))
+        minmax(10rem, 1.5fr);
+      gap: 0 1.25rem;
+      align-items: center;
+      padding: 0.5rem 0.75rem;
+    }
+
+    .rv-head {
+      padding-block: 0;
+      text-align: left;
+    }
+
+    .rv-row td:is([data-cell='name'], [data-cell='stage']) {
+      grid-column: auto;
+    }
+
+    .rv-row-label {
+      display: none;
+    }
+  }
+
+  .rv-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .rv-sort:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--ap-gold);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.28em;
+  }
+
+  /* A gold dot marks what applicants haven't been shown yet. */
+  .rv-pending::before {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.375rem;
+    border-radius: 999px;
+    background: var(--rv-mark);
+    content: '';
+    vertical-align: 0.05em;
+  }
+
+  .rv-notice {
+    padding: 0.75rem 1rem;
+    border-left: 3px solid var(--ap-gold);
+    background: var(--ap-wash);
+  }
+
+  .rv-notice[data-tone='bad'] {
+    border-left-color: var(--ap-error);
+    background: var(--ap-error-wash);
+  }
+
+  /* ─── One applicant ────────────────────────────────────────────────────── */
+
+  .rv-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: var(--rv-bar);
+    margin-inline: calc(-1 * clamp(1rem, 2.5vw, 2.5rem));
+    padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+    border-bottom: 1px solid var(--ap-hairline);
+    background: var(--color-cream);
+  }
+
+  .rv-bar-name {
+    overflow: hidden;
+    font-size: clamp(1.125rem, 1rem + 0.7vw, 1.5rem);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rv-tabs {
+    position: sticky;
+    top: var(--rv-bar);
+    z-index: 10;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--ap-hairline);
+    background: var(--color-cream);
+  }
+
+  .rv-tabs button {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem;
+    border-bottom: 3px solid transparent;
+    color: var(--ap-muted);
+    cursor: pointer;
+  }
+
+  .rv-tabs button[aria-pressed='true'] {
+    border-color: var(--color-navy);
+    color: var(--ap-ink);
+    font-weight: 600;
+  }
+
+  .apply .rv-tabs button:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .rv-resume {
+    position: sticky;
+    top: calc(var(--rv-bar) + 1rem);
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--rv-bar) - 2rem);
+    min-height: 24rem;
+  }
+
+  .rv-resume iframe {
+    flex: 1;
+    width: 100%;
+    border: 1px solid var(--ap-hairline);
+    background: #fff;
+  }
+
+  .rv-rail {
+    padding-block: 1rem;
+  }
+
+  /* Next to the answers, the review stays in view and scrolls by itself. */
+  @media (min-width: 64rem) {
+    .rv-rail-lg {
+      position: sticky;
+      top: var(--rv-bar);
+      max-height: calc(100dvh - var(--rv-bar));
+      /* Room for focus outlines, which the scrolling would cut off. */
+      margin-inline: -0.5rem;
+      padding-inline: 0.5rem;
+      overflow-y: auto;
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .rv-rail-xl {
+      position: sticky;
+      top: var(--rv-bar);
+      max-height: calc(100dvh - var(--rv-bar));
+      margin-inline: -0.5rem;
+      padding-inline: 0.5rem;
+      overflow-y: auto;
+    }
+  }
+
+  .rv-section + .rv-section {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-answer {
+    padding-block: 0.625rem;
+    border-top: 1px solid var(--ap-hairline);
+  }
+
+  .rv-answer dt {
+    color: var(--ap-muted);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+  }
+
+  .rv-answer dd {
+    max-width: 68ch;
+    margin-top: 0.125rem;
+    font-size: 1rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  /* A short answer sits beside its question when there is room. */
+  .rv-answers {
+    container-type: inline-size;
+  }
+
+  @container (min-width: 25rem) {
+    .rv-answer[data-short='true'] {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      column-gap: 1.5rem;
+      align-items: baseline;
+    }
+
+    .rv-answer[data-short='true'] dd {
+      margin-top: 0;
+    }
+  }
+
+  .rv-rounds {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ap-hairline);
+  }
+
+  .rv-rounds button {
+    min-height: 2.75rem;
+    margin-bottom: -1px;
+    border-bottom: 3px solid transparent;
+    color: var(--ap-muted);
+    cursor: pointer;
+  }
+
+  .rv-rounds button:hover {
+    color: var(--ap-ink);
+  }
+
+  .rv-rounds button[aria-pressed='true'] {
+    border-color: var(--color-navy);
+    color: var(--ap-ink);
+    font-weight: 600;
+  }
+
+  /* This round didn't save, or needs a look. The notice on top says which. */
+  .rv-rounds button[data-attention]::after {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-left: 0.375rem;
+    border-radius: 50%;
+    background: var(--ap-gold);
+    content: '';
+  }
+
+  .rv-rounds button[data-attention='unsaved']::after {
+    background: var(--ap-error);
+  }
+
+  .rv-scores {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+
+  .rv-scores label {
+    position: relative;
+    display: grid;
+    min-height: 2.75rem;
+    place-items: center;
+    border: 1px solid var(--ap-edge);
+    border-radius: 2px;
+    background: var(--ap-field);
+    font-size: 1.0625rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+
+  .rv-scores label:hover {
+    border-color: var(--ap-ink);
+  }
+
+  .rv-scores input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .rv-scores label:has(:checked) {
+    border-color: var(--color-navy);
+    background: var(--color-navy);
+    color: var(--color-cream);
+    font-weight: 600;
+  }
+
+  .rv-scores label:has(:focus-visible) {
+    outline: 3px solid var(--ap-focus);
+    outline-offset: 2px;
+  }
+
+  textarea.rv-input {
+    display: block;
+    min-height: 10rem;
+    max-height: 24rem;
+    padding-block: 0.625rem;
+    line-height: 1.55;
+    field-sizing: content;
+    resize: vertical;
+  }
+
+  .rv-status[data-tone='bad'] {
+    color: var(--ap-error);
+    font-weight: 600;
+  }
+
+  .rv-key {
+    display: inline-block;
+    min-width: 1.375rem;
+    padding: 0 0.3rem;
+    border: 1px solid var(--ap-edge);
+    border-radius: 2px;
+    background: var(--ap-field);
+    font-family: inherit;
+    font-size: 0.8125rem;
+    line-height: 1.35rem;
+    text-align: center;
+  }
+
+  /* ─── Release and officers ─────────────────────────────────────────────── */
+
+  .rv-check {
+    display: flex;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding-block: 0.5rem;
+    cursor: pointer;
+  }
+
+  .rv-check input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.1rem;
+    accent-color: var(--color-navy);
+    cursor: pointer;
+  }
+
+  .rv-message {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--ap-hairline);
+    background: var(--ap-field);
+  }
+
+  .rv-release-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    margin-top: 2rem;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--color-navy);
+    background: var(--color-cream);
+  }
+
+  .rv-dialog {
+    width: min(32rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 1.5rem;
+    border-radius: 2px;
+    background: var(--color-cream);
+    color: var(--color-navy);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow-y: auto;
+  }
+
+  .rv-dialog::backdrop {
+    background: rgb(10 20 40 / 0.6);
+  }
+
+  @media (forced-colors: active) {
+    .rv-scores label:has(:checked) {
+      border: 3px solid Highlight;
+    }
+
+    .rv-pending::before {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

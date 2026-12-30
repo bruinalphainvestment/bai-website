@@ -18,6 +18,7 @@ import {
   formatGraduationYear,
   normalizeExternalUrl,
 } from '@/app/_components/person-fields';
+import { JsonLd } from '@/app/_components/json-ld';
 import { absoluteUrl, buildPageMetadata } from '@/app/_components/seo';
 import { client as sanityReadClient } from '@/sanity/lib/client';
 import { urlForImage } from '@/sanity/lib/imageUrl';
@@ -191,10 +192,7 @@ export default async function CommitteeDetailPage({
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] pb-24 font-sans text-gray-900">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      <JsonLd data={breadcrumbJsonLd} />
       <section className="mx-auto max-w-5xl px-6 pt-32 pb-16 md:px-12">
         <StaggerGroup trigger="mount">
           <StaggerItem>
