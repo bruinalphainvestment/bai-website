@@ -39,7 +39,6 @@ export default async function ReviewPage({
     );
   }
 
-  const loadedAt = new Date().toISOString();
   const [items, mine] = await Promise.all([
     loadList(viewer, cycle.id, { showAverages }),
     getMine(viewer, cycle.id),
@@ -95,7 +94,6 @@ export default async function ReviewPage({
           items={items}
           stageLabels={stageLabels(cycle)}
           isAdmin={isAdmin}
-          loadedAt={loadedAt}
         />
       )}
     </ReviewShell>

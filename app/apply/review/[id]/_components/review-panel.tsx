@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
-import { useUnsaved } from '../../_components/use-unsaved';
+import { useAttention, useUnsaved } from '../../_components/use-unsaved';
 import { MAX_NOTES } from '../../_lib/draft';
 import { formatAverage, formatTime } from '../../_lib/format';
 import { ROUND_LABELS } from '../../_lib/list';
@@ -50,6 +50,7 @@ export function ReviewPanel({
   // Saving a score is what lets this officer see the others, which only the
   // server can send.
   const isUnsaved = useUnsaved();
+  const attention = useAttention(userId);
   const isBehind = !isUnsaved && entry.score !== (mine?.score ?? null);
   useEffect(() => {
     if (isBehind) router.refresh();
@@ -98,16 +99,29 @@ export function ReviewPanel({
         My review
       </h2>
       <div role="group" aria-label="Round" className="rv-rounds mt-1 mb-4">
-        {REVIEW_ROUNDS.map((one) => (
-          <button
-            key={one}
-            type="button"
-            aria-pressed={one === round}
-            onClick={() => onRoundChange(one)}
-          >
-            {ROUND_LABELS[one]}
-          </button>
-        ))}
+        {REVIEW_ROUNDS.map((one) => {
+          const kind = attention.find(
+            (other) =>
+              other.target.applicationId === applicationId &&
+              other.target.round === one,
+          )?.kind;
+          return (
+            <button
+              key={one}
+              type="button"
+              aria-pressed={one === round}
+              data-attention={kind}
+              onClick={() => onRoundChange(one)}
+            >
+              {ROUND_LABELS[one]}
+              {kind ? (
+                <span className="sr-only">
+                  {kind === 'unsaved' ? ', not saved' : ', check it'}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       <fieldset>

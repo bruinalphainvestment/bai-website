@@ -38,12 +38,14 @@ export function EmailNotice({
   const isWaiting = isSending && refreshes < MAX_REFRESHES;
   useEffect(() => {
     if (!isWaiting) return;
-    const timer = setTimeout(() => {
+    const timer = setInterval(() => {
+      // Not a look, so it doesn't count as one.
+      if (hasUnsaved()) return;
       setRefreshes((count) => count + 1);
-      if (!hasUnsaved()) router.refresh();
+      router.refresh();
     }, REFRESH_MS);
-    return () => clearTimeout(timer);
-  }, [isWaiting, refreshes, router]);
+    return () => clearInterval(timer);
+  }, [isWaiting, router]);
 
   const stuck = notSent + (isWaiting ? 0 : sending);
   if (!isWaiting && stuck === 0 && unknown.length === 0 && !message) {

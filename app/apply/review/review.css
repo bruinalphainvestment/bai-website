@@ -533,6 +533,21 @@
     font-weight: 600;
   }
 
+  /* This round didn't save, or needs a look. The notice on top says which. */
+  .rv-rounds button[data-attention]::after {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-left: 0.375rem;
+    border-radius: 50%;
+    background: var(--ap-gold);
+    content: '';
+  }
+
+  .rv-rounds button[data-attention='unsaved']::after {
+    background: var(--ap-error);
+  }
+
   .rv-scores {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

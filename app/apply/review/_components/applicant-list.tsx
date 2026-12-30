@@ -32,7 +32,7 @@ import {
   type Sort,
 } from '../_lib/list';
 import { freezeOrder } from '../_lib/list-order';
-import { hasSavedSince } from '../_lib/review-store';
+import { getStoredScores, hasUnsaved } from '../_lib/review-store';
 import { useUnsaved } from './use-unsaved';
 
 const SORT_LABELS: Record<Sort, string> = {
@@ -48,20 +48,13 @@ type Props = {
   items: ListItem[];
   stageLabels: Record<Stage, string>;
   isAdmin: boolean;
-  /** The server's clock when it read `items`. */
-  loadedAt: string;
 };
 
 /**
  * Every applicant is already here, so filtering is instant. The filters live
  * in the URL: Back, a reload and a shared link all show the same list.
  */
-export function ApplicantList({
-  items,
-  stageLabels,
-  isAdmin,
-  loadedAt,
-}: Props) {
+export function ApplicantList({ items, stageLabels, isAdmin }: Props) {
   const router = useRouter();
   const urlFilters = parseFilters(new URLSearchParams(useSearchParams()));
   const [query, setQuery] = useQuery(urlFilters);
@@ -69,9 +62,22 @@ export function ApplicantList({
 
   // Back can show a copy of this page from before a score was saved.
   const isUnsaved = useUnsaved();
+  const askedFor = useRef('');
   useEffect(() => {
-    if (!isUnsaved && hasSavedSince(loadedAt)) router.refresh();
-  }, [isUnsaved, loadedAt, router]);
+    // Asked again, because a draft may have been picked up since the render.
+    if (isUnsaved || hasUnsaved()) return;
+    const missed = getStoredScores()
+      .filter(({ target, score }) => {
+        const item = items.find(({ id }) => id === target.applicationId);
+        return item && item.rounds[target.round].myScore !== score;
+      })
+      .map(({ savedAt }) => savedAt)
+      .join();
+    // Once for each save: the list can also be newer than what this tab knows.
+    if (!missed || missed === askedFor.current) return;
+    askedFor.current = missed;
+    router.refresh();
+  }, [isUnsaved, items, router]);
 
   const search = filtersToSearch(filters);
   const { shown, counts } = useMemo(() => {

@@ -8,13 +8,6 @@ import {
   type Page,
 } from '@playwright/test';
 
-import {
-  edit,
-  flush,
-  forgetDrafts,
-  hasUnsaved,
-  saveDrafts,
-} from '../../app/apply/review/_lib/review-store';
 import type { Answers } from '../../lib/portal/types';
 import { applicationCycleDoc } from '../../sanity/seed/application-content';
 import {
@@ -523,7 +516,7 @@ test('saves notes that were left behind when the session ended', async ({
   await expect(page.getByText('is not saved yet')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open it' })).toHaveAttribute(
     'href',
-    `/review/${applicant.applicationId}`,
+    `/review/${applicant.applicationId}?round=application`,
   );
   saving.isDown = false;
   await page.goto('/review');
@@ -697,61 +690,46 @@ test('saves what was just typed when the officer signs out', async ({
   await leaving.context.close();
 });
 
-test('keeps drafts it could not save, until they are to be forgotten', async () => {
-  // The store by itself, with a server that says what this test wants.
-  const storage = Object.create({
-    getItem(this: Record<string, string>, key: string) {
-      return this[key] ?? null;
-    },
-    setItem(this: Record<string, string>, key: string, value: string) {
-      this[key] = value;
-    },
-    removeItem(this: Record<string, string>, key: string) {
-      delete this[key];
-    },
-  }) as Record<string, string>;
-  Object.defineProperty(globalThis, 'sessionStorage', {
-    value: storage,
-    configurable: true,
-  });
-  const realFetch = globalThis.fetch;
-  let status = 401;
-  globalThis.fetch = async (_, init) => {
-    const { score: given = null, notes: text = '' } = JSON.parse(
-      String(init?.body),
-    ) as { score?: number; notes?: string };
-    const updatedAt = new Date().toISOString();
-    return Response.json(
-      { review: { score: given, notes: text, updatedAt } },
-      { status },
-    );
-  };
-  try {
-    const target = {
-      userId: 'me',
-      applicationId: randomUUID(),
-      round: 'application' as const,
-    };
-    edit(target, null, { notes: 'Keep me' });
-    expect(await saveDrafts('me')).toBe(false);
-    expect(Object.values(storage).join()).toContain('Keep me');
-    status = 200;
-    expect(await saveDrafts('me')).toBe(true);
-    // When it was saved stays, and nothing about whom or what.
-    expect(Object.keys(storage)).toEqual(['bai-review-saved-at']);
+test('leads back to another round that did not save', async ({ browser }) => {
+  const name = unique('Uma ');
+  const applicant = await apply(browser, `${name} One`);
+  const other = await apply(browser, `${name} Two`);
+  const page = await openReview(dana, applicant, '?round=application');
+  const round = (label: RegExp) => page.getByRole('button', { name: label });
+  const saving = await controlSaving(page);
+  saving.isDown = true;
+  await notes(page).fill('About the application');
+  await expect(page.getByText('Not saved.', { exact: true })).toBeVisible();
+  // It is on screen and says so itself.
+  await expect(page.getByText('Keep this tab open')).toHaveCount(0);
+  await expect(round(/^Application.*not saved/)).toHaveCount(0);
 
-    // Forgotten while a save is on its way: its answer brings nothing back.
-    status = 401;
-    edit(target, null, { notes: 'Drop me' });
-    flush(target);
-    forgetDrafts('me');
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(Object.keys(storage)).toEqual(['bai-review-saved-at']);
-    expect(hasUnsaved()).toBe(false);
-  } finally {
-    globalThis.fetch = realFetch;
-    Reflect.deleteProperty(globalThis, 'sessionStorage');
-  }
+  await round(/^Coffee chat/).click();
+  await expect(notes(page)).toHaveValue('');
+  await expect(
+    page.getByText('Your application review of this applicant is not saved'),
+  ).toBeVisible();
+  await expect(round(/^Application.*not saved/)).toBeVisible();
+  await expectAccessible(page);
+  // Works without a connection, so it asks the server nothing.
+  await page.getByRole('button', { name: 'Open it' }).click();
+  await expect(notes(page)).toHaveValue('About the application');
+  await expect(page).toHaveURL(/round=application/);
+  await expect(page.getByText('Keep this tab open')).toHaveCount(0);
+
+  // From another applicant, whose own round is a different one.
+  await page.goto(`/review/${other.applicationId}?round=finalRound`);
+  await page.getByRole('link', { name: 'Open it' }).click();
+  await expect(heading(page)).toHaveText(applicant.name);
+  await showReview(page);
+  await expect(notes(page)).toHaveValue('About the application');
+  saving.isDown = false;
+  await page.getByRole('button', { name: 'Save now' }).click();
+  await expect(saved(page)).toBeVisible();
+
+  await applicant.context.close();
+  await other.context.close();
+  await page.close();
 });
 
 test('refuses to save one officer’s notes as another’s', async ({
@@ -859,6 +837,59 @@ test('ignores a score key while the next applicant is loading', async ({
   await expect(heading(page)).toHaveText(alpha.name);
   await showReview(page);
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+
+  await alpha.context.close();
+  await beta.context.close();
+  await page.close();
+});
+
+test('ignores a score key once any link on the page was followed', async ({
+  browser,
+}) => {
+  const name = unique('Zoe ');
+  const alpha = await apply(browser, `${name} Alpha`);
+  const beta = await apply(browser, `${name} Beta`);
+  const page = await openReview(dana, alpha);
+  const saving = await controlSaving(page);
+  // While this is false, the pages behind the links below don't answer.
+  let isOpen = true;
+  await page.route(
+    ({ pathname }) =>
+      ['/', '/review', `/review/${alpha.applicationId}`].includes(pathname),
+    async (route) => {
+      while (!isOpen) await new Promise((resolve) => setTimeout(resolve, 50));
+      await route.continue().catch(() => {});
+    },
+  );
+  saving.isDown = true;
+  await notes(page).fill('Not saved yet');
+  await expect(page.getByText('Not saved.', { exact: true })).toBeVisible();
+  await page.goto(`/review/${beta.applicationId}`);
+  await showReview(page);
+  const openIt = page.getByRole('link', { name: 'Open it' });
+  await expect(openIt).toBeVisible();
+  isOpen = false;
+
+  for (const link of [
+    openIt,
+    page.getByRole('link', { name: 'All applicants' }),
+    page.getByRole('banner').getByRole('link').first(),
+    openIt,
+  ]) {
+    await link.click();
+    await page.keyboard.press('3');
+    await expect(heading(page)).toHaveText(beta.name);
+    await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  }
+  saving.isDown = false;
+  isOpen = true;
+  await expect(heading(page)).toHaveText(alpha.name);
+  await showReview(page);
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  // Here the keys work again.
+  await page.keyboard.press('4');
+  await expect(score(page, 4)).toBeChecked();
+  await expect(saved(page)).toBeVisible();
 
   await alpha.context.close();
   await beta.context.close();

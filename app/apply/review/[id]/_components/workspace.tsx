@@ -2,12 +2,25 @@
 
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
-import type { ReviewRound } from '@/lib/portal/types';
+import { REVIEW_ROUNDS, type ReviewRound } from '@/lib/portal/types';
 
+import { useUnsaved } from '../../_components/use-unsaved';
 import type { RoundReviews } from '../../_lib/load';
-import { hasSavedSince, hasUnsaved } from '../../_lib/review-store';
+import {
+  findMissedSave,
+  hasUnsaved,
+  showOnScreen,
+} from '../../_lib/review-store';
+import { watchLeaving } from '../../_lib/shortcuts';
+import { onShowRound } from '../../_lib/show-round';
 import { ReviewPanel } from './review-panel';
 import { useReview } from './use-review';
 
@@ -18,8 +31,6 @@ type Props = {
   reviews: Record<ReviewRound, RoundReviews>;
   initialRound: ReviewRound;
   isAdmin: boolean;
-  /** The server's clock before it read `reviews`. */
-  loadedAt: string;
   /** What the applicant wrote. */
   answers: React.ReactNode;
   /** Stage, emails and history, under the review. */
@@ -38,7 +49,6 @@ export function Workspace({
   reviews,
   initialRound,
   isAdmin,
-  loadedAt,
   answers,
   children,
 }: Props) {
@@ -47,11 +57,44 @@ export function Workspace({
   const target = { userId, applicationId, round };
   const { entry } = useReview(target, reviews[round].mine);
 
-  // Looks when the page arrives, not after every save on it.
+  // The page can come from before a save that this tab made.
   const router = useRouter();
+  const isUnsaved = useUnsaved();
+  const askedFor = useRef('');
   useEffect(() => {
-    if (!hasUnsaved() && hasSavedSince(loadedAt)) router.refresh();
-  }, [loadedAt, router]);
+    // Asked again, because a draft may have been picked up since the render.
+    if (isUnsaved || hasUnsaved()) return;
+    const missed = REVIEW_ROUNDS.flatMap((one) => {
+      const review = { userId, applicationId, round: one };
+      return findMissedSave(review, reviews[one].mine) ?? [];
+    }).join();
+    // Once for each save, in case the next page comes without it too.
+    if (!missed || missed === askedFor.current) return;
+    askedFor.current = missed;
+    router.refresh();
+  }, [isUnsaved, reviews, userId, applicationId, router]);
+
+  const changeRound = useCallback((next: ReviewRound) => {
+    setRound(next);
+    // In the URL so that a reload stays here. Next keeps its own state in step.
+    const params = new URLSearchParams(window.location.search);
+    params.set('round', next);
+    params.delete('reveal');
+    window.history.replaceState(null, '', `?${params}`);
+  }, []);
+  useEffect(
+    () =>
+      onShowRound((next) => {
+        changeRound(next);
+        setTab('review');
+      }),
+    [changeRound],
+  );
+  useEffect(
+    () => showOnScreen({ userId, applicationId, round }),
+    [userId, applicationId, round],
+  );
+  useEffect(() => watchLeaving(), []);
 
   const isHidden = useSyncExternalStore(
     subscribeToResume,
@@ -76,15 +119,6 @@ export function Workspace({
         hidden: 'max-lg:hidden',
         rail: 'rv-rail-lg',
       };
-
-  const changeRound = (next: ReviewRound) => {
-    setRound(next);
-    // In the URL so that a reload stays here. Next keeps its own state in step.
-    const params = new URLSearchParams(window.location.search);
-    params.set('round', next);
-    params.delete('reveal');
-    window.history.replaceState(null, '', `?${params}`);
-  };
 
   return (
     <div className={`grid gap-x-8 ${layout.columns}`}>

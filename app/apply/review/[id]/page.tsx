@@ -40,7 +40,6 @@ export default async function ApplicantPage({
   const roundIn = (name: string) =>
     REVIEW_ROUNDS.find((round) => round === query.get(name)) ?? null;
 
-  const loadedAt = new Date().toISOString();
   const [application, portal] = await Promise.all([
     loadDetail(viewer, id, { reveal: roundIn('reveal') }),
     loadPortal(),
@@ -90,7 +89,6 @@ export default async function ApplicantPage({
           roundIn('round') ?? filters.todo ?? roundOfStage(application.stage)
         }
         isAdmin={isAdmin}
-        loadedAt={loadedAt}
         answers={
           <>
             <div className="mb-6">

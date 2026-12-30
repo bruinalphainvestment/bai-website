@@ -1,15 +1,43 @@
 /**
- * True from the moment an officer leaves an applicant until the next page is
- * up. The old page still listens then, and a score key is not meant for it.
+ * The applicant's page keeps listening for keys while the next page loads, and
+ * a score key pressed then is not meant for it.
  */
-let isLeavingPage = false;
+let isFollowingLink = false;
+let pagePath: string | null = null;
 
-export function setLeaving(isLeaving: boolean): void {
-  isLeavingPage = isLeaving;
+/** True from the moment the officer leaves this page until the next one is up. */
+export function isLeaving(): boolean {
+  // Back and Forward change the address before the page.
+  return isFollowingLink || window.location.pathname !== pagePath;
 }
 
-export function isLeaving(): boolean {
-  return isLeavingPage;
+/** Watches every link on the page, whichever part of it the link is in. */
+export function watchLeaving(): () => void {
+  isFollowingLink = false;
+  pagePath = window.location.pathname;
+  const onClick = (event: MouseEvent) => {
+    const link =
+      event.target instanceof Element
+        ? event.target.closest<HTMLAnchorElement>('a[href]')
+        : null;
+    if (!link || link.target || link.hasAttribute('download')) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    // A link within this page also calls off the one that was loading.
+    if (link.origin === window.location.origin) {
+      isFollowingLink = link.pathname !== pagePath;
+    }
+  };
+  const onPopState = () => {
+    isFollowingLink = false;
+  };
+  window.addEventListener('click', onClick);
+  window.addEventListener('popstate', onPopState);
+  return () => {
+    window.removeEventListener('click', onClick);
+    window.removeEventListener('popstate', onPopState);
+  };
 }
 
 /** Inputs that take no typing, so a letter or number pressed on one is a shortcut. */

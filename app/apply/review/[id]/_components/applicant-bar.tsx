@@ -5,7 +5,7 @@ import Link, { useLinkStatus } from 'next/link';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { freezeOrder, getOrder, subscribeToOrder } from '../../_lib/list-order';
-import { isShortcut, setLeaving } from '../../_lib/shortcuts';
+import { isShortcut } from '../../_lib/shortcuts';
 
 /** Set by Previous and Next, so the page they open can say whose it is. */
 let shouldFocusName = false;
@@ -45,7 +45,6 @@ export function ApplicantBar({
   }, [id, order, search]);
 
   useEffect(() => {
-    setLeaving(false);
     if (!shouldFocusName) return;
     shouldFocusName = false;
     nameRef.current?.focus({ preventScroll: true });
@@ -69,7 +68,6 @@ export function ApplicantBar({
         aria-label="All applicants"
         title="All applicants"
         className="ap-icon-button -ml-2.5"
-        onNavigate={() => setLeaving(true)}
       >
         <LeavingIcon>
           <ArrowLeft size={20} aria-hidden />
@@ -141,7 +139,6 @@ function Neighbor({
       title={`${label} (${shortcut})`}
       className={className}
       onNavigate={() => {
-        setLeaving(true);
         shouldFocusName = true;
       }}
     >
@@ -162,12 +159,5 @@ function Neighbor({
 /** Fades the arrow while its page loads, so a click never feels lost. */
 function LeavingIcon({ children }: { children: React.ReactNode }) {
   const { pending } = useLinkStatus();
-  useEffect(() => {
-    if (!pending) return;
-    // Again, for when this link was followed while another one was loading.
-    setLeaving(true);
-    // The page is up, or the officer went somewhere else instead.
-    return () => setLeaving(false);
-  }, [pending]);
   return <span className={pending ? 'opacity-40' : undefined}>{children}</span>;
 }
