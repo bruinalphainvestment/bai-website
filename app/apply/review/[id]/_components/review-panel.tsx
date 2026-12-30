@@ -93,7 +93,12 @@ export function ReviewPanel({
                   name="score"
                   value={score}
                   checked={entry.score === score}
-                  onChange={() => change({ score })}
+                  onChange={({ currentTarget }) => {
+                    // Safari doesn't focus what is clicked, and the number keys
+                    // go by the focus.
+                    currentTarget.focus();
+                    change({ score });
+                  }}
                 />
                 {score}
               </label>
