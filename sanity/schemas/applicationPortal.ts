@@ -13,7 +13,7 @@ export const applicationPortal = defineType({
       type: 'reference',
       to: [{ type: 'applicationCycle' }],
       description:
-        'The cycle applicants see at apply.bruinalphainvestment.com. Publish the cycle first. Leave empty between seasons. Everything on this page and in every cycle is public, so never put applicant names or private links here.',
+        'The cycle applicants see at apply.bruinalphainvestment.com. Publish the cycle first. Changing or clearing this hides everyone’s results for the old cycle, so wait until applicants have read theirs. Everything on this page and in every cycle is public, so never put applicant names or private links here.',
     }),
     defineField({
       name: 'heading',
@@ -91,7 +91,8 @@ export const applicationPortal = defineType({
       name: 'contactEmail',
       title: 'Contact Email',
       type: 'string',
-      description: 'Where applicants send questions. A club address, not a personal one.',
+      description:
+        'Where applicants send questions. A club address, not a personal one.',
       initialValue: DEFAULT_LANDING.contactEmail,
       validation: (rule) => rule.required().email(),
     }),
